@@ -1,0 +1,31 @@
+---
+- name: main.yml - Import pre-requirements tasks
+  ansible.builtin.import_tasks: pre-req.yml
+  tags:
+    - pre-req
+
+- name: main.yml - Import user and directories tasks
+  ansible.builtin.import_tasks: user.yml
+  tags:
+    - user
+
+- name: main.yml - Import install tasks
+  ansible.builtin.import_tasks: install.yml
+  tags:
+    - install
+
+- name: main.yml - Import TLS validation tasks
+  ansible.builtin.import_tasks: ssl.yml
+  tags:
+    - ssl
+
+- name: main.yml - Import config tasks
+  ansible.builtin.import_tasks: config.yml
+  tags:
+    - config
+
+- name: main.yml - Import clean tasks
+  ansible.builtin.import_tasks: clean.yml
+  tags:
+    - never
+    - clean

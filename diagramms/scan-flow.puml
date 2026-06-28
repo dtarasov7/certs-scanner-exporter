@@ -1,0 +1,54 @@
+@startuml
+title Certificate scan flow
+
+start
+:Resolve effective config;
+:Start HTTP listeners;
+repeat
+  :Read external mount points\nfrom /proc/self/mountinfo;
+  :Walk configured roots;
+  if (Path excluded?) then (yes)
+    :Prune directory or skip file;
+  else (no)
+    if (File extension matches?) then (yes)
+      :Read certificate file;
+      if (PEM bundle found?) then (yes)
+        :Split every PEM certificate block;
+      else (no)
+        :Try single PEM/DER certificate;
+      endif
+      :Parse certificate with openssl x509;
+      :Append certificate record;
+    endif
+  endif
+  :Iterate configured applications;
+  if (TCP port open?) then (yes)
+    :Fetch chain with openssl s_client;
+    :Parse first returned certificate;
+    :Append application certificate record;
+  else (no)
+    :Skip application target;
+  endif
+  if (Kubernetes scanning enabled?) then (yes)
+    if (All namespaces?) then (yes)
+      :List cluster-wide Secrets and ConfigMaps;
+    else (no)
+      :List Secrets and ConfigMaps\nfrom configured Kubernetes namespaces;
+    endif
+    :Read Secret data and ConfigMap data/binaryData;
+    if (Key extension matches?) then (yes)
+      :Decode certificate bytes;
+      :Build filepath\nk8s://<namespace>/<secret|cm>/<name>/<key>;
+      :Parse certificate with openssl x509;
+      :Append Kubernetes certificate record;
+    else (no)
+      :Skip Kubernetes key;
+    endif
+  else (no)
+    :Skip Kubernetes API scan;
+  endif
+  :Render Prometheus metrics;
+  :Render CSV rows;
+  :Publish latest snapshot;
+repeat while (scan interval elapsed?) is (next scan)
+@enduml

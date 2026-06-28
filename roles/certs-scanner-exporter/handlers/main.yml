@@ -1,0 +1,13 @@
+---
+- name: daemon-reload
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: restart certs-scanner-exporter
+  ansible.builtin.systemd:
+    name: "{{ certs_scanner_exporter_service_name }}"
+    state: restarted
+    daemon_reload: true
+  when:
+    - certs_scanner_exporter_restart_on_change | bool
+    - certs_scanner_exporter_service_state != 'stopped'

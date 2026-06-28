@@ -1,0 +1,27 @@
+---
+- name: install.yml - Install exporter files
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ certs_scanner_exporter_exec_dir }}/{{ item.dest }}"
+    owner: "root"
+    group: "root"
+    mode: "{{ item.mode }}"
+  loop: "{{ certs_scanner_exporter_install_files }}"
+  vars:
+    certs_scanner_exporter_install_files: "{{ [{'src': 'certs_scanner_exporter.py', 'dest': 'certs_scanner_exporter.py', 'mode': '0755'}] if certs_scanner_exporter_mode == 'standalone' else [{'src': 'certs_scanner_common.py', 'dest': 'certs_scanner_common.py', 'mode': '0644'}, {'src': 'certs_scanner_exporter_with_helper.py', 'dest': 'certs_scanner_exporter_with_helper.py', 'mode': '0755'}, {'src': 'certs_scanner_helper.py', 'dest': 'certs_scanner_helper.py', 'mode': '0755'}] }}"
+  notify: restart certs-scanner-exporter
+
+- name: install.yml - Check installed exporter files
+  ansible.builtin.stat:
+    path: "{{ certs_scanner_exporter_exec_dir }}/{{ item.dest }}"
+  loop: "{{ certs_scanner_exporter_install_files }}"
+  vars:
+    certs_scanner_exporter_install_files: "{{ [{'dest': 'certs_scanner_exporter.py'}] if certs_scanner_exporter_mode == 'standalone' else [{'dest': 'certs_scanner_common.py'}, {'dest': 'certs_scanner_exporter_with_helper.py'}, {'dest': 'certs_scanner_helper.py'}] }}"
+  register: certs_scanner_exporter_installed_files
+
+- name: install.yml - Assert exporter files are installed
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+    fail_msg: "Required file {{ item.stat.path }} is missing after install"
+  loop: "{{ certs_scanner_exporter_installed_files.results }}"

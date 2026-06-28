@@ -1,0 +1,55 @@
+---
+- name: config.yml - Render exporter config
+  ansible.builtin.template:
+    src: "certs_scanner_exporter.yml.j2"
+    dest: "{{ certs_scanner_exporter_config_file }}"
+    owner: "root"
+    group: "{{ certs_scanner_exporter_group if certs_scanner_exporter_mode == 'helper' else 'root' }}"
+    mode: "{{ '0640' if certs_scanner_exporter_mode == 'helper' else '0600' }}"
+  notify: restart certs-scanner-exporter
+
+- name: config.yml - Render systemd unit
+  ansible.builtin.template:
+    src: "certs-scanner-exporter.service.j2"
+    dest: "/etc/systemd/system/{{ certs_scanner_exporter_service_name }}.service"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  notify:
+    - daemon-reload
+    - restart certs-scanner-exporter
+
+- name: config.yml - Render helper sudoers rule
+  ansible.builtin.template:
+    src: "certs-scanner-exporter.sudoers.j2"
+    dest: "{{ certs_scanner_exporter_sudoers_file }}"
+    owner: "root"
+    group: "root"
+    mode: "0440"
+    validate: "{{ certs_scanner_exporter_sudoers_validate }}"
+  when: certs_scanner_exporter_mode == 'helper'
+
+- name: config.yml - Remove helper sudoers rule in standalone mode
+  ansible.builtin.file:
+    path: "{{ certs_scanner_exporter_sudoers_file }}"
+    state: absent
+  when: certs_scanner_exporter_mode != 'helper'
+
+- name: config.yml - Render logrotate config
+  ansible.builtin.template:
+    src: "certs-scanner-exporter.logrotate.j2"
+    dest: "{{ certs_scanner_exporter_logrotate_file }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+
+- name: config.yml - Flush systemd handlers before service management
+  ansible.builtin.meta: flush_handlers
+
+- name: config.yml - Enable and start exporter service
+  ansible.builtin.systemd:
+    name: "{{ certs_scanner_exporter_service_name }}"
+    enabled: "{{ certs_scanner_exporter_service_enabled | bool }}"
+    state: "{{ certs_scanner_exporter_service_state }}"
+    daemon_reload: true
+  when: certs_scanner_exporter_service_state != 'stopped'

@@ -1,0 +1,82 @@
+roots:
+{% for item in certs_scanner_exporter_roots %}
+  - {{ item | to_json }}
+{% endfor %}
+
+certs_scanner_env: {{ certs_scanner_exporter_env | to_json }}
+certs_scanner_is: {{ certs_scanner_exporter_is | to_json }}
+{% if certs_scanner_exporter_hostname | length > 0 %}
+hostname: {{ certs_scanner_exporter_hostname | to_json }}
+{% endif %}
+
+metrics_host: {{ certs_scanner_exporter_metrics_host | to_json }}
+metrics_port: {{ certs_scanner_exporter_metrics_port }}
+csv_host: {{ certs_scanner_exporter_csv_host | to_json }}
+csv_port: {{ certs_scanner_exporter_csv_port }}
+http_tls_enabled: {{ certs_scanner_exporter_http_tls_enabled | bool | lower }}
+http_tls_cert_file: {{ certs_scanner_exporter_http_tls_cert_file | to_json }}
+http_tls_key_file: {{ certs_scanner_exporter_http_tls_key_file | to_json }}
+http_max_request_line: {{ certs_scanner_exporter_http_max_request_line }}
+http_max_headers_size: {{ certs_scanner_exporter_http_max_headers_size }}
+http_max_concurrent_clients: {{ certs_scanner_exporter_http_max_concurrent_clients }}
+
+scan_interval: {{ certs_scanner_exporter_scan_interval }}
+openssl_bin: {{ certs_scanner_exporter_openssl_bin | to_json }}
+openssl_timeout: {{ certs_scanner_exporter_openssl_timeout }}
+tcp_timeout: {{ certs_scanner_exporter_tcp_timeout }}
+skip_external_filesystems: {{ certs_scanner_exporter_skip_external_filesystems | bool | lower }}
+
+external_fs_types:
+{% for item in certs_scanner_exporter_external_fs_types %}
+  - {{ item | to_json }}
+{% endfor %}
+
+kubernetes_enabled: {{ certs_scanner_exporter_kubernetes_enabled | bool | lower }}
+kubernetes_api_url: {{ certs_scanner_exporter_kubernetes_api_url | to_json }}
+{% if certs_scanner_exporter_kubernetes_token | length > 0 %}
+kubernetes_token: {{ certs_scanner_exporter_kubernetes_token | to_json }}
+{% endif %}
+kubernetes_token_file: {{ certs_scanner_exporter_kubernetes_token_file | to_json }}
+kubernetes_ca_file: {{ certs_scanner_exporter_kubernetes_ca_file | to_json }}
+kubernetes_namespace_file: {{ certs_scanner_exporter_kubernetes_namespace_file | to_json }}
+kubernetes_namespaces:
+{% for item in certs_scanner_exporter_kubernetes_namespaces %}
+  - {{ item | to_json }}
+{% else %}
+  []
+{% endfor %}
+kubernetes_all_namespaces: {{ certs_scanner_exporter_kubernetes_all_namespaces | bool | lower }}
+kubernetes_include_secrets: {{ certs_scanner_exporter_kubernetes_include_secrets | bool | lower }}
+kubernetes_include_configmaps: {{ certs_scanner_exporter_kubernetes_include_configmaps | bool | lower }}
+kubernetes_key_extensions:
+{% for item in certs_scanner_exporter_kubernetes_key_extensions %}
+  - {{ item | to_json }}
+{% endfor %}
+kubernetes_timeout: {{ certs_scanner_exporter_kubernetes_timeout }}
+kubernetes_verify_tls: {{ certs_scanner_exporter_kubernetes_verify_tls | bool | lower }}
+
+certs_scanner_cert_extentions:
+{% for item in certs_scanner_exporter_cert_extensions %}
+  - {{ item | to_json }}
+{% endfor %}
+
+certs_scanner_exclude_certs:
+{% for item in certs_scanner_exporter_exclude_certs %}
+  - {{ item | to_json }}
+{% endfor %}
+
+certs_scanner_apps:
+{% for item in certs_scanner_exporter_apps %}
+  - name: {{ item.name | to_json }}
+    port: {{ item.port }}
+{% if item.host is defined %}
+    host: {{ item.host | to_json }}
+{% endif %}
+{% if item.server_name is defined %}
+    server_name: {{ item.server_name | to_json }}
+{% endif %}
+{% else %}
+  []
+{% endfor %}
+
+log_level: {{ certs_scanner_exporter_log_level | to_json }}

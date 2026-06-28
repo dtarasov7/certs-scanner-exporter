@@ -1,0 +1,47 @@
+---
+- name: user.yml - Create helper group
+  ansible.builtin.group:
+    name: "{{ certs_scanner_exporter_group }}"
+    system: true
+    state: present
+  when:
+    - certs_scanner_exporter_mode == 'helper'
+    - certs_scanner_exporter_manage_user | bool
+
+- name: user.yml - Create helper user
+  ansible.builtin.user:
+    name: "{{ certs_scanner_exporter_user }}"
+    group: "{{ certs_scanner_exporter_group }}"
+    home: "{{ certs_scanner_exporter_user_home }}"
+    shell: "{{ certs_scanner_exporter_user_shell }}"
+    create_home: false
+    system: true
+    state: present
+  when:
+    - certs_scanner_exporter_mode == 'helper'
+    - certs_scanner_exporter_manage_user | bool
+
+- name: user.yml - Create managed directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ certs_scanner_exporter_exec_dir }}"
+      owner: "root"
+      group: "root"
+      mode: "0755"
+    - path: "{{ certs_scanner_exporter_config_dir }}"
+      owner: "root"
+      group: "{{ certs_scanner_exporter_group if certs_scanner_exporter_mode == 'helper' else 'root' }}"
+      mode: "{{ '0750' if certs_scanner_exporter_mode == 'helper' else '0700' }}"
+    - path: "{{ certs_scanner_exporter_log_dir }}"
+      owner: "root"
+      group: "{{ certs_scanner_exporter_group if certs_scanner_exporter_mode == 'helper' else 'root' }}"
+      mode: "0750"
+    - path: "{{ certs_scanner_exporter_log_archive_dir }}"
+      owner: "root"
+      group: "{{ certs_scanner_exporter_group if certs_scanner_exporter_mode == 'helper' else 'root' }}"
+      mode: "0750"

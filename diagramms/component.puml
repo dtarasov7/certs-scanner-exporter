@@ -1,0 +1,62 @@
+@startuml
+title certs_scanner_exporter component architecture
+
+skinparam componentStyle rectangle
+
+actor "Prometheus" as Prometheus
+actor "CSV Client" as CsvClient
+actor "Operator" as Operator
+
+component "ExporterServer" as Server {
+  component "Metrics HTTP/HTTPS listener\n:9104" as MetricsListener
+  component "CSV HTTP/HTTPS listener\n:9105" as CsvListener
+  component "Scan loop" as ScanLoop
+  database "Last Snapshot" as Snapshot
+}
+
+component "CertificateScanner" as Scanner {
+  component "File scanner" as FileScanner
+  component "App TLS scanner" as AppScanner
+  component "Kubernetes API scanner" as K8sScanner
+  component "Renderer" as Renderer
+}
+
+component "Config resolver" as Config
+component "OpenSSL CLI" as OpenSSL
+folder "Local filesystem" as LocalFS
+cloud "External mounts\nNFS/CIFS/SSHFS/etc." as ExternalFS
+node "Local TLS applications" as Apps
+cloud "Kubernetes API" as K8sApi {
+  database "Secrets" as K8sSecrets
+  database "ConfigMaps" as K8sConfigMaps
+}
+file "ServiceAccount token\nand cluster CA" as K8sCreds
+
+Operator --> Config : YAML / env / CLI
+Config --> Server : effective config
+Config --> Scanner : scan settings
+
+ScanLoop --> Scanner : periodic scan
+Scanner --> FileScanner
+Scanner --> AppScanner
+Scanner --> K8sScanner
+FileScanner --> LocalFS : walk roots
+FileScanner ..> ExternalFS : prune when enabled
+AppScanner --> Apps : TCP connect
+AppScanner --> OpenSSL : s_client
+FileScanner --> OpenSSL : x509
+K8sScanner --> K8sCreds : read token + CA
+K8sScanner --> K8sApi : list Secrets / ConfigMaps
+K8sApi --> K8sSecrets
+K8sApi --> K8sConfigMaps
+K8sScanner --> OpenSSL : x509
+Scanner --> Renderer
+Renderer --> Snapshot : Prometheus + CSV
+
+Prometheus --> MetricsListener : GET /metrics
+CsvClient --> CsvListener : GET /csv
+Operator --> MetricsListener : GET /config
+Operator --> CsvListener : GET /config
+MetricsListener --> Snapshot
+CsvListener --> Snapshot
+@enduml

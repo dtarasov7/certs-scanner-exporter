@@ -1,0 +1,29 @@
+@startuml
+title Configuration resolution flow
+
+start
+:Read --config pre-argument;
+if (Config path set?) then (yes)
+  :Load YAML config;
+else (no)
+  if (certs_scanner_exporter.yml exists?) then (yes)
+    :Load local YAML config;
+  else (no)
+    :Use empty YAML config;
+  endif
+endif
+:Parse full CLI;
+:Resolve values by priority;
+note right
+Priority:
+1. CLI arguments
+2. Environment variables
+3. YAML config
+4. Built-in defaults
+end note
+:Build CertificateScanner;
+:Build ExporterServer;
+:Render effective config YAML;
+:Expose effective config on /config;
+stop
+@enduml

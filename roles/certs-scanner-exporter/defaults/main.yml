@@ -1,0 +1,128 @@
+---
+certs_scanner_exporter_mode: "standalone"
+
+certs_scanner_exporter_service_name: "certs-scanner-exporter"
+certs_scanner_exporter_exec_dir: "/srv/certs-scanner"
+certs_scanner_exporter_config_dir: "/etc/certs-scanner"
+certs_scanner_exporter_config_file: "{{ certs_scanner_exporter_config_dir }}/certs_scanner_exporter.yml"
+certs_scanner_exporter_log_dir: "/var/log/certs-scanner"
+certs_scanner_exporter_log_archive_dir: "{{ certs_scanner_exporter_log_dir }}/archive"
+certs_scanner_exporter_logrotate_file: "/etc/logrotate.d/certs-scanner-exporter"
+
+certs_scanner_exporter_python_bin: "/usr/bin/python3"
+certs_scanner_exporter_packages:
+  - "python3"
+  - "openssl"
+  - "logrotate"
+certs_scanner_exporter_helper_packages:
+  - "sudo"
+
+certs_scanner_exporter_user: "sys_certs_scanner"
+certs_scanner_exporter_group: "sys_certs_scanner"
+certs_scanner_exporter_user_home: "/nonexistent"
+certs_scanner_exporter_user_shell: "/sbin/nologin"
+certs_scanner_exporter_manage_user: true
+
+certs_scanner_exporter_service_enabled: true
+certs_scanner_exporter_service_state: "started"
+certs_scanner_exporter_restart_on_change: true
+certs_scanner_exporter_helper_timeout: 3600
+certs_scanner_exporter_sudoers_file: "/etc/sudoers.d/certs-scanner-exporter"
+certs_scanner_exporter_sudoers_validate: "/usr/sbin/visudo -cf %s"
+
+certs_scanner_exporter_roots:
+  - "/"
+certs_scanner_exporter_env: "nd"
+certs_scanner_exporter_is: "nd"
+certs_scanner_exporter_hostname: ""
+
+certs_scanner_exporter_metrics_host: "0.0.0.0"
+certs_scanner_exporter_metrics_port: 9104
+certs_scanner_exporter_csv_host: "0.0.0.0"
+certs_scanner_exporter_csv_port: 9105
+certs_scanner_exporter_http_tls_enabled: false
+certs_scanner_exporter_http_tls_cert_file: ""
+certs_scanner_exporter_http_tls_key_file: ""
+certs_scanner_exporter_http_max_request_line: 4096
+certs_scanner_exporter_http_max_headers_size: 16384
+certs_scanner_exporter_http_max_concurrent_clients: 100
+
+certs_scanner_exporter_scan_interval: 86400
+certs_scanner_exporter_openssl_bin: "openssl"
+certs_scanner_exporter_openssl_timeout: 10
+certs_scanner_exporter_tcp_timeout: 2
+certs_scanner_exporter_skip_external_filesystems: true
+certs_scanner_exporter_external_fs_types:
+  - "9p"
+  - "afs"
+  - "ceph"
+  - "cifs"
+  - "davfs"
+  - "fuse.ceph"
+  - "fuse.glusterfs"
+  - "fuse.sshfs"
+  - "glusterfs"
+  - "ncpfs"
+  - "nfs"
+  - "nfs4"
+  - "smb2"
+  - "smb3"
+  - "sshfs"
+
+certs_scanner_exporter_cert_extensions:
+  - "cer"
+  - "crt"
+  - "pem"
+certs_scanner_exporter_exclude_certs:
+  - "/proc"
+  - "/run/user"
+  - "cacert"
+  - "ca.crt"
+  - "ca-bundle"
+  - "docker"
+  - "ca-certificates"
+  - "CA_Promsvyazbank_PJSC"
+  - "kaspersky"
+  - "ca-trust"
+  - "rootCA"
+  - "root_ad"
+  - "root_new"
+  - "/etc/cups"
+  - "python"
+  - "golang/src"
+  - "golang-"
+  - "gocode/src"
+  - "cprocsp/tmp"
+  - ".der."
+  - "LoadTesting"
+  - "JMeter"
+  - "php7-devel"
+  - "/opt/DBOCORP/build"
+  - "/opt/sitepsb_bckp"
+  - "/opt/sitepsb/bckp"
+  - "/etc/pki"
+  - "/etc/ssl"
+  - "/usr/share/doc"
+  - "containerd"
+  - "kubelet/pods"
+certs_scanner_exporter_apps: []
+
+certs_scanner_exporter_kubernetes_enabled: false
+certs_scanner_exporter_kubernetes_api_url: "https://kubernetes.default.svc"
+certs_scanner_exporter_kubernetes_token: ""
+certs_scanner_exporter_kubernetes_token_file: "/var/run/secrets/kubernetes.io/serviceaccount/token"
+certs_scanner_exporter_kubernetes_ca_file: "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+certs_scanner_exporter_kubernetes_namespace_file: "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
+certs_scanner_exporter_kubernetes_namespaces: []
+certs_scanner_exporter_kubernetes_all_namespaces: false
+certs_scanner_exporter_kubernetes_include_secrets: true
+certs_scanner_exporter_kubernetes_include_configmaps: true
+certs_scanner_exporter_kubernetes_key_extensions:
+  - "cer"
+  - "crt"
+  - "pem"
+certs_scanner_exporter_kubernetes_timeout: 10
+certs_scanner_exporter_kubernetes_verify_tls: true
+
+certs_scanner_exporter_log_level: "INFO"
+certs_scanner_exporter_remove_logs_on_clean: false

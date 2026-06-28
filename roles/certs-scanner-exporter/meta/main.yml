@@ -1,0 +1,19 @@
+---
+galaxy_info:
+  role_name: certs_scanner_exporter
+  namespace: local
+  author: Tarasov Dmitry
+  description: Install and manage certs_scanner_exporter as a systemd service.
+  license: MIT
+  min_ansible_version: "2.12"
+  platforms:
+    - name: EL
+      versions:
+        - "7"
+        - "8"
+        - "9"
+    - name: Debian
+      versions:
+        - "bullseye"
+        - "bookworm"
+dependencies: []

@@ -1,0 +1,28 @@
+---
+- name: ssl.yml - Report disabled HTTP TLS
+  ansible.builtin.debug:
+    msg: "HTTP TLS for /metrics and /csv is disabled"
+  changed_when: false
+  when: not certs_scanner_exporter_http_tls_enabled | bool
+
+- name: ssl.yml - Check HTTP TLS certificate
+  ansible.builtin.stat:
+    path: "{{ certs_scanner_exporter_http_tls_cert_file }}"
+  register: certs_scanner_exporter_http_tls_cert_stat
+  when: certs_scanner_exporter_http_tls_enabled | bool
+
+- name: ssl.yml - Check HTTP TLS private key
+  ansible.builtin.stat:
+    path: "{{ certs_scanner_exporter_http_tls_key_file }}"
+  register: certs_scanner_exporter_http_tls_key_stat
+  when: certs_scanner_exporter_http_tls_enabled | bool
+
+- name: ssl.yml - Assert HTTP TLS files exist
+  ansible.builtin.assert:
+    that:
+      - certs_scanner_exporter_http_tls_cert_file | length > 0
+      - certs_scanner_exporter_http_tls_key_file | length > 0
+      - certs_scanner_exporter_http_tls_cert_stat.stat.exists
+      - certs_scanner_exporter_http_tls_key_stat.stat.exists
+    fail_msg: "HTTP TLS is enabled, but certificate or key file is missing"
+  when: certs_scanner_exporter_http_tls_enabled | bool

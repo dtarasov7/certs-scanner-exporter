@@ -1,0 +1,2 @@
+Defaults:{{ certs_scanner_exporter_user }} !requiretty
+{{ certs_scanner_exporter_user }} ALL=(root) NOPASSWD: {{ certs_scanner_exporter_exec_dir }}/certs_scanner_helper.py --config {{ certs_scanner_exporter_config_file }}

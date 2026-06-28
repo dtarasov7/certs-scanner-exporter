@@ -1,0 +1,43 @@
+[Unit]
+Description=Certificate scanner exporter hardened root service
+Documentation=file:/usr/share/doc/certs-scanner-exporter/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/certs-scanner-exporter
+ExecStart=/usr/bin/python3 /opt/certs-scanner-exporter/certs_scanner_exporter.py --config /etc/certs_scanner_exporter.yml
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+
+# The exporter needs root-equivalent read/search access, but it does not need
+# write-oriented capabilities.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+NoNewPrivileges=true
+
+# Read-only service sandbox. The exporter keeps state in memory and writes logs
+# to journald through stderr/stdout.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+RestrictRealtime=true
+
+# HTTP listeners and openssl s_client need network sockets.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

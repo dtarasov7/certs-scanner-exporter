@@ -1,0 +1,179 @@
+# Корневые каталоги, с которых начинается поиск файлов сертификатов.
+roots:
+  - "/"
+
+# Значение метки env в Prometheus-метриках и CSV-выгрузке.
+# Используется для обозначения окружения, например prod, stage или test.
+certs_scanner_env: "nd"
+
+# Значение метки is в Prometheus-метриках и CSV-выгрузке.
+# Используется для обозначения информационной системы или приложения.
+certs_scanner_is: "nd"
+
+# IP-адрес, на котором exporter слушает HTTP endpoint с Prometheus-метриками.
+metrics_host: "0.0.0.0"
+
+# TCP-порт HTTP endpoint с Prometheus-метриками.
+metrics_port: 9104
+
+# IP-адрес, на котором exporter слушает HTTP endpoint с CSV-выгрузкой.
+csv_host: "0.0.0.0"
+
+# TCP-порт HTTP endpoint с CSV-выгрузкой.
+csv_port: 9105
+
+# Включает HTTPS для обоих listener-ов: metrics и CSV.
+http_tls_enabled: false
+
+# Файл с цепочкой сертификатов для HTTPS listener-ов.
+http_tls_cert_file: ""
+
+# Файл с приватным ключом для HTTPS listener-ов.
+http_tls_key_file: ""
+
+# Максимальный размер HTTP request line в байтах.
+http_max_request_line: 4096
+
+# Максимальный суммарный размер HTTP headers в байтах.
+http_max_headers_size: 16384
+
+# Максимальное количество одновременно обрабатываемых HTTP-клиентов.
+http_max_concurrent_clients: 100
+
+# Интервал между повторными сканированиями в секундах.
+scan_interval: 86400
+
+# Путь к бинарному файлу openssl или имя команды из PATH.
+openssl_bin: "openssl"
+
+# Таймаут выполнения команд openssl в секундах.
+openssl_timeout: 10
+
+# Таймаут TCP-подключения к приложениям из certs_scanner_apps в секундах.
+tcp_timeout: 2
+
+# Если true, exporter пропускает mount points с внешними или сетевыми ФС.
+skip_external_filesystems: true
+
+# Типы файловых систем, которые считаются внешними и пропускаются при
+# skip_external_filesystems: true.
+external_fs_types:
+  - "9p"
+  - "afs"
+  - "ceph"
+  - "cifs"
+  - "davfs"
+  - "fuse.ceph"
+  - "fuse.glusterfs"
+  - "fuse.sshfs"
+  - "glusterfs"
+  - "ncpfs"
+  - "nfs"
+  - "nfs4"
+  - "smb2"
+  - "smb3"
+  - "sshfs"
+
+# Включает чтение сертификатов из Kubernetes API.
+# Для systemd-сервиса на хосте нужно true, если требуется собирать сертификаты
+# из Kubernetes Secrets и ConfigMaps.
+kubernetes_enabled: true
+
+# URL Kubernetes API server, доступный с хоста, где запущен systemd-сервис.
+# Для текущего kind context kind-ktop-test это host endpoint из kubeconfig.
+kubernetes_api_url: "https://127.0.0.1:35865"
+
+# Локальный файл с bearer token ServiceAccount для доступа к Kubernetes API.
+# Этот файл должен лежать на хосте и быть читаемым systemd-сервисом.
+#kubernetes_token_file: "/etc/certs-scanner-exporter/kubernetes-token"
+kubernetes_token_file: "./kubernetes-token"
+
+# Локальный файл с CA-сертификатом Kubernetes API server для проверки TLS.
+#kubernetes_ca_file: "/etc/certs-scanner-exporter/kubernetes-ca.crt"
+kubernetes_ca_file: "./kubernetes-ca.crt"
+
+# Файл с Kubernetes namespace для режима сканирования одного namespace.
+# При kubernetes_all_namespaces: true не используется.
+kubernetes_namespace_file: ""
+
+# Список Kubernetes namespaces для сканирования в namespace-scoped режиме.
+# Это области внутри Kubernetes, где лежат Secrets/ConfigMaps, а не место
+# запуска exporter. При kubernetes_all_namespaces: true список не используется.
+kubernetes_namespaces: []
+
+# Если true, exporter сканирует Secrets и ConfigMaps во всех Kubernetes
+# namespaces через cluster-wide API.
+kubernetes_all_namespaces: true
+
+# Если true, exporter читает Secret objects и ищет в них сертификаты.
+# Важно: доступ к Secrets также открывает приватные ключи, токены и пароли.
+kubernetes_include_secrets: true
+
+# Если true, exporter читает ConfigMap objects и ищет в них сертификаты.
+kubernetes_include_configmaps: true
+
+# Расширения ключей в Secrets и ConfigMaps, которые считаются сертификатами.
+kubernetes_key_extensions:
+  - "cer"
+  - "crt"
+  - "pem"
+
+# Таймаут HTTP-запросов к Kubernetes API в секундах.
+kubernetes_timeout: 10
+
+# Если true, TLS-сертификат Kubernetes API проверяется через kubernetes_ca_file.
+kubernetes_verify_tls: true
+
+# Расширения файлов, которые exporter считает файлами сертификатов.
+# Имя переменной сохранено как certs_scanner_cert_extentions для совместимости.
+certs_scanner_cert_extentions:
+  - "cer"
+  - "crt"
+  - "pem"
+
+# Подстроки путей, которые исключаются из файлового сканирования.
+# Если путь к файлу содержит один из этих фрагментов, файл пропускается.
+certs_scanner_exclude_certs:
+  - "/proc"
+  - "/run/user"
+  - "cacert"
+  - "ca.crt"
+  - "ca-bundle"
+  - "docker"
+  - "ca-certificates"
+  - "CA_Promsvyazbank_PJSC"
+  - "kaspersky"
+  - "ca-trust"
+  - "rootCA"
+  - "root_ad"
+  - "root_new"
+  - "/etc/cups"
+  - "python"
+  - "golang/src"
+  - "golang-"
+  - "gocode/src"
+  - "/home/"
+  - "cprocsp/tmp"
+  - ".der."
+  - "LoadTesting"
+  - "JMeter"
+  - "php7-devel"
+  - "/opt/DBOCORP/build"
+  - "/opt/sitepsb_bckp"
+  - "/opt/sitepsb/bckp"
+  - "/etc/pki"
+  - "/etc/ssl"
+  - "/usr/share/doc"
+  - "containerd"
+  - "kubelet/pods"
+
+# Список приложений, у которых нужно проверить сертификат на TCP-порту.
+certs_scanner_apps:
+  # name используется как hostname для подключения и как имя приложения в выводе.
+  - name: "zookeeper"
+    # port - TCP-порт приложения, с которого exporter пытается получить сертификат.
+    port: 2182
+  - name: "kafka"
+    port: 9092
+  - name: "opensearch"
+    port: 9200

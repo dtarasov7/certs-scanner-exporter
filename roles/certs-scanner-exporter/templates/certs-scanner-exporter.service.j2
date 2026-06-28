@@ -1,0 +1,49 @@
+[Unit]
+Description=Certificate scanner exporter
+Documentation=file:{{ certs_scanner_exporter_config_dir }}/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+{% if certs_scanner_exporter_mode == 'helper' %}
+User={{ certs_scanner_exporter_user }}
+Group={{ certs_scanner_exporter_group }}
+{% else %}
+User=root
+Group=root
+{% endif %}
+WorkingDirectory={{ certs_scanner_exporter_exec_dir }}
+{% if certs_scanner_exporter_mode == 'helper' %}
+ExecStart={{ certs_scanner_exporter_python_bin }} {{ certs_scanner_exporter_exec_dir }}/certs_scanner_exporter_with_helper.py --config {{ certs_scanner_exporter_config_file }} --helper-command "{{ certs_scanner_exporter_exec_dir }}/certs_scanner_helper.py --config {{ certs_scanner_exporter_config_file }}" --helper-timeout {{ certs_scanner_exporter_helper_timeout }}
+{% else %}
+ExecStart={{ certs_scanner_exporter_python_bin }} {{ certs_scanner_exporter_exec_dir }}/certs_scanner_exporter.py --config {{ certs_scanner_exporter_config_file }}
+{% endif %}
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+{% if certs_scanner_exporter_mode != 'helper' %}
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+NoNewPrivileges=true
+RestrictSUIDSGID=true
+{% endif %}
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+RestrictRealtime=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

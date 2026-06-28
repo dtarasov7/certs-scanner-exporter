@@ -1,0 +1,31 @@
+---
+- name: pre-req.yml - Validate supported mode
+  ansible.builtin.assert:
+    that:
+      - certs_scanner_exporter_mode in ['standalone', 'helper']
+    fail_msg: "certs_scanner_exporter_mode must be standalone or helper"
+
+- name: pre-req.yml - Validate target operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_system == 'Linux'
+      - ansible_service_mgr == 'systemd'
+      - ansible_os_family in ['RedHat', 'Debian'] or (ansible_distribution | lower) in ['redos', 'red os']
+    fail_msg: "Role requires Linux with systemd and RedHat/Debian/RedOS-like distribution"
+
+- name: pre-req.yml - Install required packages
+  ansible.builtin.package:
+    name: "{{ certs_scanner_exporter_packages + (certs_scanner_exporter_helper_packages if certs_scanner_exporter_mode == 'helper' else []) }}"
+    state: present
+
+- name: pre-req.yml - Validate Python executable path
+  ansible.builtin.stat:
+    path: "{{ certs_scanner_exporter_python_bin }}"
+  register: certs_scanner_exporter_python_stat
+
+- name: pre-req.yml - Assert Python executable exists
+  ansible.builtin.assert:
+    that:
+      - certs_scanner_exporter_python_stat.stat.exists
+      - certs_scanner_exporter_python_stat.stat.executable
+    fail_msg: "Python executable {{ certs_scanner_exporter_python_bin }} is missing or not executable"

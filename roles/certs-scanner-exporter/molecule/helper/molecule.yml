@@ -1,0 +1,21 @@
+---
+dependency:
+  name: galaxy
+driver:
+  name: docker
+platforms:
+  - name: certs-scanner-exporter-helper
+    image: "${MOLECULE_IMAGE:-geerlingguy/docker-rockylinux9-ansible:latest}"
+    pre_build_image: true
+    privileged: true
+    command: "/usr/sbin/init"
+    cgroupns_mode: host
+    volumes:
+      - "/sys/fs/cgroup:/sys/fs/cgroup:rw"
+    tmpfs:
+      - "/run"
+      - "/tmp"
+provisioner:
+  name: ansible
+verifier:
+  name: ansible

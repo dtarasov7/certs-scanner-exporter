@@ -1,0 +1,12 @@
+{{ certs_scanner_exporter_log_dir }}/*.log {
+    daily
+    rotate 7
+    maxsize 1G
+    compress
+    compresscmd /usr/bin/xz
+    compressext .xz
+    olddir {{ certs_scanner_exporter_log_archive_dir }}
+    copytruncate
+    missingok
+    notifempty
+}

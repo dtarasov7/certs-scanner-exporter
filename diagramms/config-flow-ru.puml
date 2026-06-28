@@ -1,0 +1,29 @@
+@startuml
+title Поток разрешения конфигурации
+
+start
+:Прочитать pre-argument --config;
+if (Путь config задан?) then (да)
+  :Загрузить YAML config;
+else (нет)
+  if (certs_scanner_exporter.yml существует?) then (да)
+    :Загрузить локальный YAML config;
+  else (нет)
+    :Использовать пустой YAML config;
+  endif
+endif
+:Разобрать полный CLI;
+:Разрешить значения по приоритету;
+note right
+Приоритет:
+1. CLI arguments
+2. Environment variables
+3. YAML config
+4. Built-in defaults
+end note
+:Создать CertificateScanner;
+:Создать ExporterServer;
+:Сформировать effective config YAML;
+:Отдать effective config по /config;
+stop
+@enduml

@@ -1,0 +1,54 @@
+@startuml
+title Поток сканирования сертификатов
+
+start
+:Разрешить effective config;
+:Запустить HTTP listeners;
+repeat
+  :Прочитать external mount points\nиз /proc/self/mountinfo;
+  :Обойти настроенные roots;
+  if (Путь исключен?) then (да)
+    :Отсечь каталог или пропустить файл;
+  else (нет)
+    if (Расширение подходит?) then (да)
+      :Прочитать файл сертификата;
+      if (Найден PEM bundle?) then (да)
+        :Разделить все PEM-блоки сертификатов;
+      else (нет)
+        :Попробовать одиночный PEM/DER сертификат;
+      endif
+      :Разобрать сертификат через openssl x509;
+      :Добавить запись сертификата;
+    endif
+  endif
+  :Перебрать настроенные приложения;
+  if (TCP-порт открыт?) then (да)
+    :Получить цепочку через openssl s_client;
+    :Разобрать первый возвращенный сертификат;
+    :Добавить запись сертификата приложения;
+  else (нет)
+    :Пропустить приложение;
+  endif
+  if (Kubernetes scan включен?) then (да)
+    if (Все Kubernetes namespaces?) then (да)
+      :Запросить Secrets и ConfigMaps\nпо cluster-wide API;
+    else (нет)
+      :Запросить Secrets и ConfigMaps\nиз настроенных Kubernetes namespaces;
+    endif
+    :Прочитать Secret data и\nConfigMap data/binaryData;
+    if (Расширение ключа подходит?) then (да)
+      :Декодировать bytes сертификата;
+      :Сформировать filepath\nk8s://<namespace>/<secret|cm>/<name>/<key>;
+      :Разобрать сертификат через openssl x509;
+      :Добавить Kubernetes-запись сертификата;
+    else (нет)
+      :Пропустить Kubernetes key;
+    endif
+  else (нет)
+    :Пропустить Kubernetes API scan;
+  endif
+  :Сформировать Prometheus metrics;
+  :Сформировать CSV rows;
+  :Опубликовать последний snapshot;
+repeat while (истек scan interval?) is (следующее сканирование)
+@enduml

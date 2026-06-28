@@ -1,0 +1,96 @@
+---
+- name: clean.yml - Stop and disable exporter service
+  ansible.builtin.systemd:
+    name: "{{ certs_scanner_exporter_service_name }}"
+    enabled: false
+    state: stopped
+    daemon_reload: true
+  failed_when: false
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - Remove systemd unit
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ certs_scanner_exporter_service_name }}.service"
+    state: absent
+  notify: daemon-reload
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - Remove helper sudoers rule
+  ansible.builtin.file:
+    path: "{{ certs_scanner_exporter_sudoers_file }}"
+    state: absent
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - Remove logrotate config
+  ansible.builtin.file:
+    path: "{{ certs_scanner_exporter_logrotate_file }}"
+    state: absent
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - Remove config directory
+  ansible.builtin.file:
+    path: "{{ certs_scanner_exporter_config_dir }}"
+    state: absent
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - Remove executable directory
+  ansible.builtin.file:
+    path: "{{ certs_scanner_exporter_exec_dir }}"
+    state: absent
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - Remove log directory
+  ansible.builtin.file:
+    path: "{{ certs_scanner_exporter_log_dir }}"
+    state: absent
+  when: certs_scanner_exporter_remove_logs_on_clean | bool
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - Remove helper user
+  ansible.builtin.user:
+    name: "{{ certs_scanner_exporter_user }}"
+    state: absent
+    remove: false
+  when:
+    - certs_scanner_exporter_mode == 'helper'
+    - certs_scanner_exporter_manage_user | bool
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - Remove helper group
+  ansible.builtin.group:
+    name: "{{ certs_scanner_exporter_group }}"
+    state: absent
+  when:
+    - certs_scanner_exporter_mode == 'helper'
+    - certs_scanner_exporter_manage_user | bool
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - Flush handlers
+  ansible.builtin.meta: flush_handlers
+  tags:
+    - never
+    - clean
+
+- name: clean.yml - End play after cleanup
+  ansible.builtin.meta: end_play
+  tags:
+    - never
+    - clean

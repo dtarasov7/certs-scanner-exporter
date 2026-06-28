@@ -1,0 +1,13 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: true
+  roles:
+    - role: certs-scanner-exporter
+      vars:
+        certs_scanner_exporter_mode: "standalone"
+        certs_scanner_exporter_roots:
+          - "/srv/certs-scanner"
+        certs_scanner_exporter_kubernetes_enabled: false
+        certs_scanner_exporter_apps: []
+        certs_scanner_exporter_scan_interval: 3600

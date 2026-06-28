@@ -1,0 +1,69 @@
+@startuml
+title Архитектура certs_scanner_exporter с privileged helper
+
+skinparam componentStyle rectangle
+
+actor "Prometheus" as Prometheus
+actor "CSV клиент" as CsvClient
+actor "Оператор" as Operator
+
+node "systemd service\nобычный пользователь" as UserService {
+  component "certs_scanner_exporter_with_helper.py" as Exporter {
+    component "Metrics HTTP/HTTPS listener\n:9104" as MetricsListener
+    component "CSV HTTP/HTTPS listener\n:9105" as CsvListener
+    component "HelperBackedScanner" as HelperBackedScanner
+    component "Renderer\nPrometheus + CSV" as Renderer
+    database "Последний Snapshot" as Snapshot
+  }
+}
+
+node "sudo -n\nroot boundary" as RootBoundary {
+  component "certs_scanner_helper.py" as Helper
+  component "CertificateScanner\nиз certs_scanner_common.py" as Scanner {
+    component "Сканер файлов" as FileScanner
+    component "TLS-сканер приложений" as AppScanner
+    component "Сканер Kubernetes API" as K8sScanner
+  }
+}
+
+component "certs_scanner_common.py" as Common
+component "OpenSSL CLI" as OpenSSL
+folder "Локальная файловая система" as LocalFS
+node "Локальные TLS-приложения" as Apps
+cloud "Kubernetes API" as K8sApi {
+  database "Secrets" as K8sSecrets
+  database "ConfigMaps" as K8sConfigMaps
+}
+file "ServiceAccount token\nи cluster CA" as K8sCreds
+
+Operator --> Exporter : config / env / CLI
+Prometheus --> MetricsListener : GET /metrics
+CsvClient --> CsvListener : GET /csv
+Operator --> MetricsListener : GET /config
+Operator --> CsvListener : GET /config
+
+HelperBackedScanner --> Helper : sudo -n helper command
+Helper --> Scanner : один scan
+Scanner --> FileScanner
+Scanner --> AppScanner
+Scanner --> K8sScanner
+
+FileScanner --> LocalFS : обход roots от root
+FileScanner --> OpenSSL : x509
+AppScanner --> Apps : TCP connect
+AppScanner --> OpenSSL : s_client + x509
+K8sScanner --> K8sCreds : token + CA
+K8sScanner --> K8sApi : list Secrets / ConfigMaps
+K8sApi --> K8sSecrets
+K8sApi --> K8sConfigMaps
+K8sScanner --> OpenSSL : x509
+
+Helper --> HelperBackedScanner : JSON records stdout
+HelperBackedScanner --> Renderer : records
+Renderer --> Snapshot : Prometheus + CSV
+MetricsListener --> Snapshot
+CsvListener --> Snapshot
+
+Common ..> Exporter : config, HTTP, renderer types
+Common ..> Helper : scanner, records, config
+@enduml

@@ -1,0 +1,62 @@
+@startuml
+title Архитектура компонентов certs_scanner_exporter
+
+skinparam componentStyle rectangle
+
+actor "Prometheus" as Prometheus
+actor "CSV клиент" as CsvClient
+actor "Оператор" as Operator
+
+component "ExporterServer" as Server {
+  component "Metrics HTTP/HTTPS listener\n:9104" as MetricsListener
+  component "CSV HTTP/HTTPS listener\n:9105" as CsvListener
+  component "Цикл сканирования" as ScanLoop
+  database "Последний Snapshot" as Snapshot
+}
+
+component "CertificateScanner" as Scanner {
+  component "Сканер файлов" as FileScanner
+  component "TLS-сканер приложений" as AppScanner
+  component "Сканер Kubernetes API" as K8sScanner
+  component "Renderer" as Renderer
+}
+
+component "Resolver конфигурации" as Config
+component "OpenSSL CLI" as OpenSSL
+folder "Локальная файловая система" as LocalFS
+cloud "Внешние mount points\nNFS/CIFS/SSHFS/etc." as ExternalFS
+node "Локальные TLS-приложения" as Apps
+cloud "Kubernetes API" as K8sApi {
+  database "Secrets" as K8sSecrets
+  database "ConfigMaps" as K8sConfigMaps
+}
+file "ServiceAccount token\nи cluster CA" as K8sCreds
+
+Operator --> Config : YAML / env / CLI
+Config --> Server : effective config
+Config --> Scanner : настройки сканирования
+
+ScanLoop --> Scanner : периодическое сканирование
+Scanner --> FileScanner
+Scanner --> AppScanner
+Scanner --> K8sScanner
+FileScanner --> LocalFS : обход roots
+FileScanner ..> ExternalFS : исключение при включенной опции
+AppScanner --> Apps : TCP connect
+AppScanner --> OpenSSL : s_client
+FileScanner --> OpenSSL : x509
+K8sScanner --> K8sCreds : чтение token + CA
+K8sScanner --> K8sApi : list Secrets / ConfigMaps
+K8sApi --> K8sSecrets
+K8sApi --> K8sConfigMaps
+K8sScanner --> OpenSSL : x509
+Scanner --> Renderer
+Renderer --> Snapshot : Prometheus + CSV
+
+Prometheus --> MetricsListener : GET /metrics
+CsvClient --> CsvListener : GET /csv
+Operator --> MetricsListener : GET /config
+Operator --> CsvListener : GET /config
+MetricsListener --> Snapshot
+CsvListener --> Snapshot
+@enduml

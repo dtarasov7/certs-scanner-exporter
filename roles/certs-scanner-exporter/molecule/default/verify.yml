@@ -1,0 +1,66 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: verify.yml - Check exporter service is active
+      ansible.builtin.command:
+        cmd: "systemctl is-active certs-scanner-exporter"
+      changed_when: false
+
+    - name: verify.yml - Check executable file exists
+      ansible.builtin.stat:
+        path: "/srv/certs-scanner/certs_scanner_exporter.py"
+      register: certs_scanner_exporter_verify_binary
+
+    - name: verify.yml - Assert executable file is present
+      ansible.builtin.assert:
+        that:
+          - certs_scanner_exporter_verify_binary.stat.exists
+          - certs_scanner_exporter_verify_binary.stat.executable
+
+    - name: verify.yml - Check config file exists
+      ansible.builtin.stat:
+        path: "/etc/certs-scanner/certs_scanner_exporter.yml"
+      register: certs_scanner_exporter_verify_config
+
+    - name: verify.yml - Assert config file is present
+      ansible.builtin.assert:
+        that:
+          - certs_scanner_exporter_verify_config.stat.exists
+
+    - name: verify.yml - Read health endpoint
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:9104/health"
+        return_content: true
+      register: certs_scanner_exporter_verify_health
+      retries: 10
+      delay: 1
+      until: certs_scanner_exporter_verify_health.status == 200
+
+    - name: verify.yml - Assert health endpoint content
+      ansible.builtin.assert:
+        that:
+          - certs_scanner_exporter_verify_health.content == "ok\n"
+
+    - name: verify.yml - Read metrics endpoint
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:9104/metrics"
+        return_content: true
+      register: certs_scanner_exporter_verify_metrics
+
+    - name: verify.yml - Assert metrics endpoint is reachable
+      ansible.builtin.assert:
+        that:
+          - certs_scanner_exporter_verify_metrics.status == 200
+
+    - name: verify.yml - Read CSV endpoint
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:9105/csv"
+        return_content: true
+      register: certs_scanner_exporter_verify_csv
+
+    - name: verify.yml - Assert CSV endpoint is reachable
+      ansible.builtin.assert:
+        that:
+          - certs_scanner_exporter_verify_csv.status == 200
