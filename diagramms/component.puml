@@ -44,14 +44,14 @@ FileScanner --> LocalFS : walk roots
 FileScanner ..> ExternalFS : prune when enabled
 AppScanner --> Apps : TCP connect
 AppScanner --> OpenSSL : s_client
-FileScanner --> OpenSSL : x509
+FileScanner --> OpenSSL : x509 / pkcs7
 K8sScanner --> K8sCreds : read token + CA
 K8sScanner --> K8sApi : list Secrets / ConfigMaps
 K8sApi --> K8sSecrets
 K8sApi --> K8sConfigMaps
 K8sScanner --> OpenSSL : x509
 Scanner --> Renderer
-Renderer --> Snapshot : Prometheus + CSV
+Renderer --> Snapshot : Prometheus + CSV\ncertificate + scan metrics
 
 Prometheus --> MetricsListener : GET /metrics
 CsvClient --> CsvListener : GET /csv

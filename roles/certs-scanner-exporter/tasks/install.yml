@@ -8,7 +8,26 @@
     mode: "{{ item.mode }}"
   loop: "{{ certs_scanner_exporter_install_files }}"
   vars:
-    certs_scanner_exporter_install_files: "{{ [{'src': 'certs_scanner_exporter.py', 'dest': 'certs_scanner_exporter.py', 'mode': '0755'}] if certs_scanner_exporter_mode == 'standalone' else [{'src': 'certs_scanner_common.py', 'dest': 'certs_scanner_common.py', 'mode': '0644'}, {'src': 'certs_scanner_exporter_with_helper.py', 'dest': 'certs_scanner_exporter_with_helper.py', 'mode': '0755'}, {'src': 'certs_scanner_helper.py', 'dest': 'certs_scanner_helper.py', 'mode': '0755'}] }}"
+    certs_scanner_exporter_install_files: >-
+      {{
+        certs_scanner_exporter_install_files_standalone
+        if certs_scanner_exporter_mode == 'standalone'
+        else certs_scanner_exporter_install_files_helper
+      }}
+    certs_scanner_exporter_install_files_standalone:
+      - src: "{{ certs_scanner_exporter_source_dir }}/certs_scanner_exporter.py"
+        dest: "certs_scanner_exporter.py"
+        mode: "0755"
+    certs_scanner_exporter_install_files_helper:
+      - src: "{{ certs_scanner_exporter_helper_source_dir }}/certs_scanner_common.py"
+        dest: "certs_scanner_common.py"
+        mode: "0644"
+      - src: "{{ certs_scanner_exporter_helper_source_dir }}/certs_scanner_exporter_with_helper.py"
+        dest: "certs_scanner_exporter_with_helper.py"
+        mode: "0755"
+      - src: "{{ certs_scanner_exporter_helper_source_dir }}/certs_scanner_helper.py"
+        dest: "certs_scanner_helper.py"
+        mode: "0755"
   notify: restart certs-scanner-exporter
 
 - name: install.yml - Check installed exporter files

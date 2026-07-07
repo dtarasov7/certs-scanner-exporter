@@ -1,6 +1,6 @@
 # certs_scanner_exporter
 
-[![Версия 1.0.0](https://img.shields.io/badge/version-1.0.0-blue.svg)](CHANGELOG-ru.md)
+[![Версия 1.1.0](https://img.shields.io/badge/version-1.1.0-blue.svg)](CHANGELOG-ru.md)
 
 Асинхронный exporter на Python 3.8 для инвентаризации локальных X.509
 сертификатов.
@@ -90,11 +90,14 @@ http_max_concurrent_clients: 100
 Сканирование файлов:
 
 - корни по умолчанию: `/`
-- расширения по умолчанию: `.cer`, `.crt`, `.pem`
+- расширения по умолчанию: `.cer`, `.crt`, `.pem`, `.der`, `.p7`, `.p7b`,
+  `.p7c`, `.p7s`
 - интервал сканирования по умолчанию: `86400` секунд, один раз в день
 - PEM bundles разделяются для всех настроенных расширений, включая `.cer`,
-  `.crt` и `.pem`
+  `.crt`, `.pem` и PKCS#7-style расширения
 - DER-файлы без PEM-блоков разбираются как один сертификат fallback-режимом
+- PKCS#7/CMS-файлы разбираются через `openssl pkcs7 -print_certs`, затем
+  каждый вложенный сертификат разбирается той же логикой `openssl x509`
 - исключения являются substring-совпадениями, как legacy `grep -v`
 
 Сканирование приложений:
@@ -113,7 +116,8 @@ http_max_concurrent_clients: 100
 - использует Kubernetes API напрямую, без `kubectl` в runtime
 - `kubectl` нужен только для подготовки ServiceAccount, RBAC, token и CA-файла
 - читает похожие на сертификаты ключи из Secrets и ConfigMaps
-- расширения ключей по умолчанию: `.cer`, `.crt`, `.pem`
+- расширения ключей по умолчанию: `.cer`, `.crt`, `.pem`, `.der`, `.p7`,
+  `.p7b`, `.p7c`, `.p7s`
 - значения Secret читаются из `data` и base64-декодируются
 - значения ConfigMap читаются из `data` как текст и из `binaryData` как base64
 - для Kubernetes сертификатов `filename` равен URL Kubernetes API, а
@@ -130,24 +134,42 @@ Exporter отдает те же имена метрик, что legacy-шабл�
 - `x509_cert_not_before`
 - `x509_cert_scan_time`
 
+Также exporter отдает метрики состояния и счетчики сканирования:
+
+- `certs_scanner_scan_success`
+- `certs_scanner_last_success_timestamp`
+- `certs_scanner_last_scan_duration_seconds`
+- `certs_scanner_files_seen_total`
+- `certs_scanner_files_parsed_total`
+- `certs_scanner_files_skipped_total`
+- `certs_scanner_apps_seen_total`
+- `certs_scanner_apps_parsed_total`
+- `certs_scanner_kubernetes_objects_seen_total`
+- `certs_scanner_certificates_total`
+- `certs_scanner_parse_errors_total`
+
 Labels:
 
 ```text
 new_instance, nodename, new_env, new_is, new_job, filename, filepath,
 issuer_CN, subject_CN, serial, san, key_usage, ext_key_usage, sig_alg,
-key_size, akid, skid, issuer_serial, is_ca
+key_size, akid, skid, issuer_serial, is_ca, scan_time
 ```
 
 `sha256` остается только в CSV и не экспортируется как Prometheus label.
+Метрики exporter `certs_scanner_*` используют общие labels `new_instance`,
+`nodename`, `new_env`, `new_is`, `new_job` и `scan_time`.
+У `certs_scanner_parse_errors_total` дополнительно есть label `reason`.
 
 CSV-строки сохраняют порядок полей из `certs_scanner_table_headers` в
 `example/main.yml`.
 
 ## Источники полей
 
-Файловые сертификаты разбираются через `openssl x509`. Сертификаты приложений
-сначала получаются через `openssl s_client -showcerts`, затем разбираются той же
-логикой `openssl x509`.
+Файловые сертификаты разбираются через `openssl x509`. PKCS#7/CMS-файлы сначала
+раскрываются через `openssl pkcs7 -print_certs`. Сертификаты приложений сначала
+получаются через `openssl s_client -showcerts`, затем разбираются той же логикой
+`openssl x509`.
 
 | Поле | Источник OpenSSL | Примечание |
 | --- | --- | --- |
@@ -199,6 +221,11 @@ certs_scanner_cert_extentions:
   - "cer"
   - "crt"
   - "pem"
+  - "der"
+  - "p7"
+  - "p7b"
+  - "p7c"
+  - "p7s"
 
 certs_scanner_exclude_certs:
   - "/proc"
@@ -223,6 +250,11 @@ kubernetes_key_extensions:
   - "cer"
   - "crt"
   - "pem"
+  - "der"
+  - "p7"
+  - "p7b"
+  - "p7c"
+  - "p7s"
 ```
 
 Приоритет настроек: CLI-аргументы выше переменных окружения, переменные

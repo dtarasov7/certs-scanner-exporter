@@ -1,6 +1,6 @@
 # certs_scanner_exporter
 
-[![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-blue.svg)](CHANGELOG.md)
+[![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-blue.svg)](CHANGELOG.md)
 
 Asynchronous Python 3.8 exporter for local X.509 certificate inventory.
 
@@ -89,11 +89,14 @@ http_max_concurrent_clients: 100
 File scanning:
 
 - default roots: `/`
-- default extensions: `.cer`, `.crt`, `.pem`
+- default extensions: `.cer`, `.crt`, `.pem`, `.der`, `.p7`, `.p7b`, `.p7c`,
+  `.p7s`
 - default scan interval: `86400` seconds, once per day
 - PEM bundles are split for every configured extension, including `.cer`,
-  `.crt`, and `.pem`
+  `.crt`, `.pem`, and PKCS#7-style extensions
 - non-bundle DER files are parsed as a single certificate fallback
+- PKCS#7/CMS files are parsed through `openssl pkcs7 -print_certs`, then each
+  embedded certificate is parsed through the same `openssl x509` logic
 - exclusions are substring matches, matching the legacy `grep -v` behavior
 
 Application scanning:
@@ -113,7 +116,8 @@ Kubernetes API scanning:
 - `kubectl` is only needed to prepare the ServiceAccount, RBAC, token, and CA
   file
 - reads certificate-like keys from Secrets and ConfigMaps
-- supported key extensions default to `.cer`, `.crt`, and `.pem`
+- supported key extensions default to `.cer`, `.crt`, `.pem`, `.der`, `.p7`,
+  `.p7b`, `.p7c`, and `.p7s`
 - Secret values are read from `data` and base64-decoded
 - ConfigMap values are read from `data` as text and from `binaryData` as
   base64
@@ -131,23 +135,41 @@ The exporter emits the same metric names as the legacy template:
 - `x509_cert_not_before`
 - `x509_cert_scan_time`
 
+Exporter scan health and counters are also exposed:
+
+- `certs_scanner_scan_success`
+- `certs_scanner_last_success_timestamp`
+- `certs_scanner_last_scan_duration_seconds`
+- `certs_scanner_files_seen_total`
+- `certs_scanner_files_parsed_total`
+- `certs_scanner_files_skipped_total`
+- `certs_scanner_apps_seen_total`
+- `certs_scanner_apps_parsed_total`
+- `certs_scanner_kubernetes_objects_seen_total`
+- `certs_scanner_certificates_total`
+- `certs_scanner_parse_errors_total`
+
 Labels:
 
 ```text
 new_instance, nodename, new_env, new_is, new_job, filename, filepath,
 issuer_CN, subject_CN, serial, san, key_usage, ext_key_usage, sig_alg,
-key_size, akid, skid, issuer_serial, is_ca
+key_size, akid, skid, issuer_serial, is_ca, scan_time
 ```
 
 `sha256` is kept in CSV output only and is not exported as a Prometheus label.
+The `certs_scanner_*` exporter metrics use the common labels
+`new_instance`, `nodename`, `new_env`, `new_is`, `new_job`, and `scan_time`.
+The `certs_scanner_parse_errors_total` metric also has a `reason` label.
 
 CSV rows keep the same field order as `certs_scanner_table_headers` in
 `example/main.yml`.
 
 ## Field Sources
 
-File certificates are parsed from `openssl x509`. Application certificates are
-first fetched with `openssl s_client -showcerts`, then parsed with the same
+File certificates are parsed from `openssl x509`. PKCS#7/CMS files are first
+expanded with `openssl pkcs7 -print_certs`. Application certificates are first
+fetched with `openssl s_client -showcerts`, then parsed with the same
 `openssl x509` logic.
 
 | Field | OpenSSL source | Notes |
@@ -200,6 +222,11 @@ certs_scanner_cert_extentions:
   - "cer"
   - "crt"
   - "pem"
+  - "der"
+  - "p7"
+  - "p7b"
+  - "p7c"
+  - "p7s"
 
 certs_scanner_exclude_certs:
   - "/proc"
@@ -224,6 +251,11 @@ kubernetes_key_extensions:
   - "cer"
   - "crt"
   - "pem"
+  - "der"
+  - "p7"
+  - "p7b"
+  - "p7c"
+  - "p7s"
 ```
 
 CLI arguments override environment variables, environment variables override

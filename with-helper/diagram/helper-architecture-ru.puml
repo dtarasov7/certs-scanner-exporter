@@ -49,7 +49,7 @@ Scanner --> AppScanner
 Scanner --> K8sScanner
 
 FileScanner --> LocalFS : обход roots от root
-FileScanner --> OpenSSL : x509
+FileScanner --> OpenSSL : x509 / pkcs7
 AppScanner --> Apps : TCP connect
 AppScanner --> OpenSSL : s_client + x509
 K8sScanner --> K8sCreds : token + CA
@@ -60,7 +60,7 @@ K8sScanner --> OpenSSL : x509
 
 Helper --> HelperBackedScanner : JSON records stdout
 HelperBackedScanner --> Renderer : records
-Renderer --> Snapshot : Prometheus + CSV
+Renderer --> Snapshot : Prometheus + CSV\nметрики сертификатов + scan metrics
 MetricsListener --> Snapshot
 CsvListener --> Snapshot
 

@@ -19,6 +19,9 @@ exporter: `http_tls_enabled`, `http_tls_cert_file`, `http_tls_key_file`,
 `http_max_request_line`, `http_max_headers_size`, and
 `http_max_concurrent_clients`.
 
+Certificate parsing, including DER and PKCS#7/CMS files, and the
+`certs_scanner_*` scan metrics match the main exporter.
+
 Example sudoers rule:
 
 ```sudoers

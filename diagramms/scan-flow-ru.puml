@@ -15,7 +15,11 @@ repeat
       if (Найден PEM bundle?) then (да)
         :Разделить все PEM-блоки сертификатов;
       else (нет)
-        :Попробовать одиночный PEM/DER сертификат;
+        if (PKCS#7/CMS content?) then (да)
+          :Извлечь PEM-сертификаты\nчерез openssl pkcs7 -print_certs;
+        else (нет)
+          :Попробовать одиночный PEM/DER сертификат;
+        endif
       endif
       :Разобрать сертификат через openssl x509;
       :Добавить запись сертификата;
@@ -47,7 +51,8 @@ repeat
   else (нет)
     :Пропустить Kubernetes API scan;
   endif
-  :Сформировать Prometheus metrics;
+  :Сформировать Prometheus-метрики сертификатов\nс label scan_time;
+  :Сформировать scan metrics exporter\nс label scan_time;
   :Сформировать CSV rows;
   :Опубликовать последний snapshot;
 repeat while (истек scan interval?) is (следующее сканирование)

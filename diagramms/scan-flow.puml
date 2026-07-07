@@ -15,7 +15,11 @@ repeat
       if (PEM bundle found?) then (yes)
         :Split every PEM certificate block;
       else (no)
-        :Try single PEM/DER certificate;
+        if (PKCS#7/CMS content?) then (yes)
+          :Extract PEM certificates\nwith openssl pkcs7 -print_certs;
+        else (no)
+          :Try single PEM/DER certificate;
+        endif
       endif
       :Parse certificate with openssl x509;
       :Append certificate record;
@@ -47,7 +51,8 @@ repeat
   else (no)
     :Skip Kubernetes API scan;
   endif
-  :Render Prometheus metrics;
+  :Render Prometheus certificate metrics\nwith scan_time label;
+  :Render exporter scan metrics\nwith scan_time label;
   :Render CSV rows;
   :Publish latest snapshot;
 repeat while (scan interval elapsed?) is (next scan)

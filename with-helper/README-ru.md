@@ -19,6 +19,9 @@ TLS и HTTP-лимиты на `/metrics` и `/csv` настраиваются т
 `http_tls_key_file`, `http_max_request_line`, `http_max_headers_size`,
 `http_max_concurrent_clients`.
 
+Разбор сертификатов, включая DER и PKCS#7/CMS-файлы, и scan metrics
+`certs_scanner_*` совпадают с основным exporter.
+
 Пример sudoers:
 
 ```sudoers

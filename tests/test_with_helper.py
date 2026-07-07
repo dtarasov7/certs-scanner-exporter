@@ -180,11 +180,17 @@ class HelperBackedScannerTest(unittest.TestCase):
             ("ca.crt", b"cert")
         ]
 
-        def fake_parse_blob(data, inform, source_path, scan_time, filename=None, filepath=None):
+        def fake_parse_certificate_data(
+            data,
+            source_path,
+            scan_time,
+            filename=None,
+            filepath=None,
+        ):
             calls.append((source_path, filepath))
             return []
 
-        scanner.parse_blob = fake_parse_blob
+        scanner.parse_certificate_data = fake_parse_certificate_data
 
         scanner.parse_kubernetes_object(
             "configmaps",

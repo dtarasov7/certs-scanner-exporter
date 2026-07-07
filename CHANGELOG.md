@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.1.0] - 2026-06-29
+
+### Added
+
+- Default `.der`, `.p7`, `.p7b`, `.p7c`, and `.p7s` file and Kubernetes key
+  extension scanning.
+- PKCS#7/CMS parsing through `openssl pkcs7 -print_certs`.
+- Exporter scan health and counter metrics with the `certs_scanner_*` prefix.
+- `scan_time` Prometheus label on certificate and exporter metrics.
+
 ## [1.0.0] - 2026-06-25
 
 ### Added

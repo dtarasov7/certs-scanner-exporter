@@ -1,73 +1,86 @@
-# Роль certs-scanner-exporter
+# certs-scanner-exporter role
 
-Роль устанавливает `certs_scanner_exporter` на целевой сервер как systemd-сервис.
-Поддерживаются два режима:
+Version: 1.1.0
 
-- `standalone` - exporter запускается от `root` и сам выполняет сканирование;
-- `helper` - HTTP exporter запускается от системного пользователя
-  `sys_certs_scanner`, а privileged scan выполняет
-  `certs_scanner_helper.py` через `sudo -n`.
+The role installs `certs_scanner_exporter` on a target host as a systemd
+service. Two modes are supported:
 
-Исполняемые файлы размещаются в `/srv/certs-scanner`, конфигурация - в
-`/etc/certs-scanner`.
+- `standalone` - the exporter runs as `root` and performs scans itself;
+- `helper` - the HTTP exporter runs as the `sys_certs_scanner` system user,
+  while privileged scans are performed by `certs_scanner_helper.py` through
+  `sudo -n`.
 
-## Основные переменные
+Executable files are installed into `/srv/certs-scanner`; configuration is
+installed into `/etc/certs-scanner`.
 
-Все переменные имеют префикс `certs_scanner_exporter_`.
+## Main Variables
 
-| Переменная | Значение по умолчанию | Описание |
+All variables use the `certs_scanner_exporter_` prefix.
+
+| Variable | Default | Description |
 | --- | --- | --- |
-| `certs_scanner_exporter_mode` | `standalone` | Режим работы: `standalone` или `helper`. |
-| `certs_scanner_exporter_service_name` | `certs-scanner-exporter` | Имя systemd unit. |
-| `certs_scanner_exporter_exec_dir` | `/srv/certs-scanner` | Каталог исполняемых файлов. |
-| `certs_scanner_exporter_config_dir` | `/etc/certs-scanner` | Каталог конфигурации. |
-| `certs_scanner_exporter_config_file` | `/etc/certs-scanner/certs_scanner_exporter.yml` | Итоговый YAML-конфиг exporter. |
-| `certs_scanner_exporter_user` | `sys_certs_scanner` | Пользователь для helper-режима. |
-| `certs_scanner_exporter_group` | `sys_certs_scanner` | Группа для helper-режима. |
-| `certs_scanner_exporter_roots` | `["/"]` | Корни файлового сканирования. |
-| `certs_scanner_exporter_env` | `nd` | Значение label `new_env` и CSV поля Env. |
-| `certs_scanner_exporter_is` | `nd` | Значение label `new_is` и CSV поля InfomSys. |
-| `certs_scanner_exporter_metrics_host` | `0.0.0.0` | Адрес listener `/metrics`. |
-| `certs_scanner_exporter_metrics_port` | `9104` | Порт listener `/metrics`. |
-| `certs_scanner_exporter_csv_host` | `0.0.0.0` | Адрес listener `/csv`. |
-| `certs_scanner_exporter_csv_port` | `9105` | Порт listener `/csv`. |
-| `certs_scanner_exporter_http_tls_enabled` | `false` | Включить HTTPS для `/metrics` и `/csv`. |
-| `certs_scanner_exporter_http_tls_cert_file` | `""` | Путь к TLS certificate chain. |
-| `certs_scanner_exporter_http_tls_key_file` | `""` | Путь к TLS private key. |
-| `certs_scanner_exporter_http_max_request_line` | `4096` | Максимальный размер request line. |
-| `certs_scanner_exporter_http_max_headers_size` | `16384` | Максимальный суммарный размер headers. |
-| `certs_scanner_exporter_http_max_concurrent_clients` | `100` | Максимум одновременных HTTP-клиентов. |
-| `certs_scanner_exporter_scan_interval` | `86400` | Интервал сканирования в секундах. |
-| `certs_scanner_exporter_openssl_bin` | `openssl` | Команда или путь к openssl. |
-| `certs_scanner_exporter_openssl_timeout` | `10` | Таймаут openssl-вызовов. |
-| `certs_scanner_exporter_tcp_timeout` | `2` | Таймаут TCP-проверок приложений. |
-| `certs_scanner_exporter_cert_extensions` | `cer`, `crt`, `pem` | Расширения файлов сертификатов. |
-| `certs_scanner_exporter_exclude_certs` | см. `defaults/main.yml` | Подстроки путей, которые исключаются из сканирования. |
-| `certs_scanner_exporter_apps` | `[]` | TLS-приложения для проверки, список словарей `name`, `port`, опционально `host`, `server_name`. |
-| `certs_scanner_exporter_kubernetes_enabled` | `false` | Включить чтение сертификатов из Kubernetes API. |
-| `certs_scanner_exporter_kubernetes_api_url` | `https://kubernetes.default.svc` | URL Kubernetes API. |
-| `certs_scanner_exporter_kubernetes_token_file` | serviceaccount token path | Файл bearer token. |
-| `certs_scanner_exporter_kubernetes_ca_file` | serviceaccount CA path | Файл CA для проверки Kubernetes API TLS. |
-| `certs_scanner_exporter_kubernetes_namespaces` | `[]` | Список Kubernetes namespaces для namespace-scoped scan. |
-| `certs_scanner_exporter_kubernetes_all_namespaces` | `false` | Читать Secrets/ConfigMaps во всех Kubernetes namespaces. |
-| `certs_scanner_exporter_kubernetes_include_secrets` | `true` | Читать Kubernetes Secrets. |
-| `certs_scanner_exporter_kubernetes_include_configmaps` | `true` | Читать Kubernetes ConfigMaps. |
-| `certs_scanner_exporter_log_level` | `INFO` | Уровень логирования Python. |
+| `certs_scanner_exporter_role_version` | `1.1.0` | Role version. |
+| `certs_scanner_exporter_mode` | `standalone` | Runtime mode: `standalone` or `helper`. |
+| `certs_scanner_exporter_source_dir` | `{{ role_path }}/../..` | Directory with the single standalone exporter source copy on the control node. |
+| `certs_scanner_exporter_helper_source_dir` | `{{ certs_scanner_exporter_source_dir }}/with-helper` | Directory with the single helper-mode source copy on the control node. |
+| `certs_scanner_exporter_service_name` | `certs-scanner-exporter` | systemd unit name. |
+| `certs_scanner_exporter_exec_dir` | `/srv/certs-scanner` | Executable files directory. |
+| `certs_scanner_exporter_config_dir` | `/etc/certs-scanner` | Configuration directory. |
+| `certs_scanner_exporter_config_file` | `/etc/certs-scanner/certs_scanner_exporter.yml` | Rendered exporter YAML config. |
+| `certs_scanner_exporter_user` | `sys_certs_scanner` | User for helper mode. |
+| `certs_scanner_exporter_group` | `sys_certs_scanner` | Group for helper mode. |
+| `certs_scanner_exporter_roots` | `["/"]` | File scan roots. |
+| `certs_scanner_exporter_env` | `nd` | `new_env` label and CSV Env value. |
+| `certs_scanner_exporter_is` | `nd` | `new_is` label and CSV InfomSys value. |
+| `certs_scanner_exporter_metrics_host` | `0.0.0.0` | `/metrics` listener address. |
+| `certs_scanner_exporter_metrics_port` | `9104` | `/metrics` listener port. |
+| `certs_scanner_exporter_csv_host` | `0.0.0.0` | `/csv` listener address. |
+| `certs_scanner_exporter_csv_port` | `9105` | `/csv` listener port. |
+| `certs_scanner_exporter_http_tls_enabled` | `false` | Enable HTTPS for `/metrics` and `/csv`. |
+| `certs_scanner_exporter_http_tls_cert_file` | `""` | TLS certificate chain path. |
+| `certs_scanner_exporter_http_tls_key_file` | `""` | TLS private key path. |
+| `certs_scanner_exporter_http_max_request_line` | `4096` | Maximum HTTP request line size. |
+| `certs_scanner_exporter_http_max_headers_size` | `16384` | Maximum total HTTP headers size. |
+| `certs_scanner_exporter_http_max_concurrent_clients` | `100` | Maximum concurrent HTTP clients. |
+| `certs_scanner_exporter_scan_interval` | `86400` | Scan interval in seconds. |
+| `certs_scanner_exporter_openssl_bin` | `openssl` | OpenSSL command or path. |
+| `certs_scanner_exporter_openssl_timeout` | `10` | OpenSSL command timeout. |
+| `certs_scanner_exporter_tcp_timeout` | `2` | TCP application check timeout. |
+| `certs_scanner_exporter_cert_extensions` | `cer`, `crt`, `pem`, `der`, `p7`, `p7b`, `p7c`, `p7s` | Certificate file extensions. |
+| `certs_scanner_exporter_exclude_certs` | see `defaults/main.yml` | Path substrings excluded from scanning. |
+| `certs_scanner_exporter_apps` | `[]` | TLS applications to check, as dictionaries with `name`, `port`, optional `host`, `server_name`. |
+| `certs_scanner_exporter_kubernetes_enabled` | `false` | Read certificates from the Kubernetes API. |
+| `certs_scanner_exporter_kubernetes_api_url` | `https://kubernetes.default.svc` | Kubernetes API URL. |
+| `certs_scanner_exporter_kubernetes_token_file` | serviceaccount token path | Bearer token file. |
+| `certs_scanner_exporter_kubernetes_ca_file` | serviceaccount CA path | CA file for Kubernetes API TLS verification. |
+| `certs_scanner_exporter_kubernetes_namespaces` | `[]` | Kubernetes namespaces for namespace-scoped scans. |
+| `certs_scanner_exporter_kubernetes_all_namespaces` | `false` | Read Secrets/ConfigMaps in all Kubernetes namespaces. |
+| `certs_scanner_exporter_kubernetes_include_secrets` | `true` | Read Kubernetes Secrets. |
+| `certs_scanner_exporter_kubernetes_include_configmaps` | `true` | Read Kubernetes ConfigMaps. |
+| `certs_scanner_exporter_log_level` | `INFO` | Python log level. |
 
-Полный список переменных находится в `defaults/main.yml`.
+The full variable list is in `defaults/main.yml`.
 
-## Теги
+## Exporter Output
 
-- `pre-req` - проверки ОС и установка пакетов;
-- `user` - пользователь, группа и каталоги;
-- `install` - установка Python-файлов exporter;
-- `ssl` - проверка TLS cert/key, если включен HTTPS;
-- `config` - config, systemd unit, sudoers, logrotate и запуск сервиса;
-- `clean` - удаление роли, запускается только явно вместе с `never`.
+The installed exporter supports PEM bundles, DER certificates, and
+PKCS#7/CMS files. Prometheus certificate metrics and exporter scan metrics
+include the `scan_time` label. Exporter scan health and counters use the
+`certs_scanner_*` metric prefix.
 
-## Пример inventory
+## Tags
 
-Standalone-режим:
+- `pre-req` - OS checks and package installation;
+- `user` - user, group, and directories;
+- `install` - exporter Python file installation;
+- `ssl` - TLS cert/key validation when HTTPS is enabled;
+- `config` - config, systemd unit, sudoers, logrotate, and service startup;
+- `clean` - role removal, executed only when explicitly requested together
+  with `never`.
+
+## Inventory Example
+
+Standalone mode:
 
 ```yaml
 all:
@@ -82,7 +95,7 @@ all:
         - "/opt"
 ```
 
-Helper-режим:
+Helper mode:
 
 ```yaml
 all:
@@ -99,7 +112,7 @@ all:
       certs_scanner_exporter_kubernetes_all_namespaces: true
 ```
 
-## Пример playbook
+## Playbook Example
 
 ```yaml
 ---
@@ -110,27 +123,27 @@ all:
     - role: certs-scanner-exporter
 ```
 
-Удаление:
+Removal:
 
 ```bash
-ansible-playbook playbook.yml --tags clean
+ansible-playbook playbook.yml --tags clean,never
 ```
 
 ## Molecule
 
-Сценарии `molecule/default` и `molecule/helper` используют Docker driver и
-systemd-контейнер на базе `geerlingguy/docker-rockylinux9-ansible`.
-Проверяются:
+The `molecule/default` and `molecule/helper` scenarios use the Docker driver
+and a systemd container based on `geerlingguy/docker-rockylinux9-ansible`.
+They verify:
 
-- активность systemd-сервиса;
-- наличие исполняемого файла;
-- наличие конфигурационного файла;
-- ответы `/health`, `/metrics` и `/csv`.
+- systemd service activity;
+- executable file presence;
+- config file presence;
+- `/health`, `/metrics`, and `/csv` responses.
 
-Сценарий `helper` дополнительно проверяет пользователя, группу, helper-файл и
-sudoers-правило.
+The `helper` scenario also verifies the user, group, helper file, and sudoers
+rule.
 
-Запуск:
+Run:
 
 ```bash
 cd roles/certs-scanner-exporter

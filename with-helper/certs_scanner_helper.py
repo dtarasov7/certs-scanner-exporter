@@ -42,24 +42,39 @@ def collect_records(scanner: common.CertificateScanner) -> Dict[str, Any]:
     Returns:
         JSON-serializable scan result with records and counters.
     """
+    scan_started = time.monotonic()
     scan_time = int(time.time())
     records: List[common.CertificateRecord] = []
     files_seen = 0
+    files_parsed = 0
+    files_skipped = 0
     apps_seen = 0
+    apps_parsed = 0
     k8s_objects_seen = 0
+    parse_errors: Dict[str, int] = {}
 
     for path in scanner.iter_certificate_files():
         files_seen += 1
         try:
-            records.extend(scanner.parse_file(path, scan_time))
+            file_records = scanner.parse_file(path, scan_time)
+            if file_records:
+                files_parsed += 1
+            else:
+                files_skipped += 1
+            records.extend(file_records)
         except Exception as exc:
+            parse_errors["file"] = parse_errors.get("file", 0) + 1
             LOGGER.warning("failed to parse certificate file %s: %s", path, exc)
 
     for app in scanner.apps:
         apps_seen += 1
         try:
-            records.extend(scanner.parse_app(app, scan_time))
+            app_records = scanner.parse_app(app, scan_time)
+            if app_records:
+                apps_parsed += 1
+            records.extend(app_records)
         except Exception as exc:
+            parse_errors["app"] = parse_errors.get("app", 0) + 1
             LOGGER.warning(
                 "failed to parse certificate from %s:%s: %s",
                 app.name,
@@ -71,15 +86,23 @@ def collect_records(scanner: common.CertificateScanner) -> Dict[str, Any]:
         k8s_records, k8s_objects_seen = scanner.parse_kubernetes(scan_time)
         records.extend(k8s_records)
     except Exception as exc:
+        parse_errors["kubernetes"] = parse_errors.get("kubernetes", 0) + 1
         LOGGER.warning("failed to scan Kubernetes certificates: %s", exc)
 
+    duration_seconds = time.monotonic() - scan_started
     return {
         "version": common.__VERSION__,
         "scanned_at": scan_time,
+        "duration_seconds": duration_seconds,
         "files_seen": files_seen,
+        "files_parsed": files_parsed,
+        "files_skipped": files_skipped,
         "apps_seen": apps_seen,
+        "apps_parsed": apps_parsed,
         "k8s_objects_seen": k8s_objects_seen,
         "records_count": len(records),
+        "success": 0 if parse_errors else 1,
+        "parse_errors": dict(sorted(parse_errors.items())),
         "records": [asdict(record) for record in records],
     }
 

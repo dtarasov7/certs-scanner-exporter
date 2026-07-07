@@ -36,9 +36,13 @@ class CertificateScannerTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.cert_path = os.path.join(self.tmp.name, "sample.crt")
         self.cer_bundle_path = os.path.join(self.tmp.name, "bundle.cer")
+        self.der_path = os.path.join(self.tmp.name, "sample.der")
+        self.pkcs7_path = os.path.join(self.tmp.name, "bundle.p7b")
         self.key_path = os.path.join(self.tmp.name, "sample.key")
         self.bundle_path = os.path.join(self.tmp.name, "bundle.pem")
         self._generate_certificate()
+        self._generate_der_certificate()
+        self._generate_pkcs7_bundle()
         with open(self.cert_path, "rb") as source:
             cert = source.read()
         with open(self.bundle_path, "wb") as bundle:
@@ -77,10 +81,43 @@ class CertificateScannerTest(unittest.TestCase):
             check=True,
         )
 
+    def _generate_der_certificate(self):
+        subprocess.run(
+            [
+                "openssl",
+                "x509",
+                "-in",
+                self.cert_path,
+                "-outform",
+                "DER",
+                "-out",
+                self.der_path,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+
+    def _generate_pkcs7_bundle(self):
+        subprocess.run(
+            [
+                "openssl",
+                "crl2pkcs7",
+                "-nocrl",
+                "-certfile",
+                self.cert_path,
+                "-out",
+                self.pkcs7_path,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+
     def make_scanner(self):
         return exporter.CertificateScanner(
             roots=[self.tmp.name],
-            extensions=["crt", "pem", "cer"],
+            extensions=["crt", "pem", "cer", "der", "p7b"],
             excludes=[],
             hostname="test-host",
             environment="test-env",
@@ -90,7 +127,12 @@ class CertificateScannerTest(unittest.TestCase):
     def test_scan_renders_prometheus_with_legacy_labels(self):
         snapshot = self.make_scanner().scan_once()
 
-        self.assertEqual(snapshot.records_count, 5)
+        self.assertEqual(snapshot.records_count, 7)
+        self.assertIn("certs_scanner_scan_success{", snapshot.metrics)
+        self.assertIn("certs_scanner_files_seen_total{", snapshot.metrics)
+        self.assertIn("certs_scanner_files_parsed_total{", snapshot.metrics)
+        self.assertIn("certs_scanner_files_skipped_total{", snapshot.metrics)
+        self.assertIn("certs_scanner_parse_errors_total{", snapshot.metrics)
         self.assertIn("x509_cert_expired{", snapshot.metrics)
         self.assertIn('new_instance="test-host"', snapshot.metrics)
         self.assertIn('nodename="test-host"', snapshot.metrics)
@@ -109,13 +151,14 @@ class CertificateScannerTest(unittest.TestCase):
         self.assertIn('skid="', snapshot.metrics)
         self.assertIn('issuer_serial="', snapshot.metrics)
         self.assertIn('is_ca="', snapshot.metrics)
+        self.assertIn('scan_time="', snapshot.metrics)
         self.assertNotIn('sha256="', snapshot.metrics)
 
     def test_scan_renders_legacy_csv_columns(self):
         snapshot = self.make_scanner().scan_once()
         rows = list(csv.reader(snapshot.csv_text.splitlines(), delimiter=";"))
 
-        self.assertEqual(len(rows), 5)
+        self.assertEqual(len(rows), 7)
         self.assertEqual(len(rows[0]), 22)
         self.assertEqual(rows[0][0], "test-host")
         self.assertEqual(rows[0][1], "test-env")
@@ -127,6 +170,36 @@ class CertificateScannerTest(unittest.TestCase):
         self.assertTrue(rows[0][12])
         self.assertEqual(rows[0][13], "2048")
         self.assertTrue(rows[0][14])
+
+    def test_der_file_is_parsed(self):
+        scanner = exporter.CertificateScanner(
+            roots=[self.der_path],
+            extensions=["der"],
+            excludes=[],
+            hostname="test-host",
+            environment="test-env",
+            info_system="test-is",
+        )
+
+        snapshot = scanner.scan_once()
+
+        self.assertEqual(snapshot.records_count, 1)
+        self.assertIn('filename="sample.der"', snapshot.metrics)
+
+    def test_pkcs7_bundle_is_parsed(self):
+        scanner = exporter.CertificateScanner(
+            roots=[self.pkcs7_path],
+            extensions=["p7b"],
+            excludes=[],
+            hostname="test-host",
+            environment="test-env",
+            info_system="test-is",
+        )
+
+        snapshot = scanner.scan_once()
+
+        self.assertEqual(snapshot.records_count, 1)
+        self.assertIn('filename="bundle.p7b"', snapshot.metrics)
 
     def test_app_certificate_uses_legacy_app_labels(self):
         scanner = exporter.CertificateScanner(
@@ -232,7 +305,7 @@ class CertificateScannerTest(unittest.TestCase):
 
 class ArgumentParsingTest(unittest.TestCase):
     def test_version_constants(self):
-        self.assertEqual(exporter.__VERSION__, "1.0.0")
+        self.assertEqual(exporter.__VERSION__, "1.1.0")
         self.assertEqual(exporter.__AUTHOR__, "Tarasov Dmitry")
 
     def test_version_argument_prints_version(self):
@@ -243,7 +316,7 @@ class ArgumentParsingTest(unittest.TestCase):
                 exporter.parse_args(["--version"])
 
         self.assertEqual(cm.exception.code, 0)
-        self.assertIn("1.0.0", output.getvalue())
+        self.assertIn("1.1.0", output.getvalue())
 
     def test_explicit_root_replaces_default_root(self):
         args = exporter.parse_args(["--root", "example"])

@@ -6,6 +6,7 @@
     - role: certs-scanner-exporter
       vars:
         certs_scanner_exporter_mode: "helper"
+        certs_scanner_exporter_source_dir: "{{ playbook_dir }}/../../../.."
         certs_scanner_exporter_roots:
           - "/srv/certs-scanner"
         certs_scanner_exporter_kubernetes_enabled: false

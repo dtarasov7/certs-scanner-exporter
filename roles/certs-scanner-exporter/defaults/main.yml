@@ -1,5 +1,8 @@
 ---
+certs_scanner_exporter_role_version: "1.1.0"
 certs_scanner_exporter_mode: "standalone"
+certs_scanner_exporter_source_dir: "{{ role_path }}/../.."
+certs_scanner_exporter_helper_source_dir: "{{ certs_scanner_exporter_source_dir }}/with-helper"
 
 certs_scanner_exporter_service_name: "certs-scanner-exporter"
 certs_scanner_exporter_exec_dir: "/srv/certs-scanner"
@@ -73,6 +76,11 @@ certs_scanner_exporter_cert_extensions:
   - "cer"
   - "crt"
   - "pem"
+  - "der"
+  - "p7"
+  - "p7b"
+  - "p7c"
+  - "p7s"
 certs_scanner_exporter_exclude_certs:
   - "/proc"
   - "/run/user"
@@ -121,6 +129,11 @@ certs_scanner_exporter_kubernetes_key_extensions:
   - "cer"
   - "crt"
   - "pem"
+  - "der"
+  - "p7"
+  - "p7b"
+  - "p7c"
+  - "p7s"
 certs_scanner_exporter_kubernetes_timeout: 10
 certs_scanner_exporter_kubernetes_verify_tls: true
 

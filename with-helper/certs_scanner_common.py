@@ -33,11 +33,12 @@ from urllib import error, parse, request
 
 LOGGER = logging.getLogger("certs_scanner_common")
 
-__VERSION__ = "1.0.0"
+__VERSION__ = "1.1.0"
 __AUTHOR__ = "Tarasov Dmitry"
 
 DEFAULT_CONFIG_PATH = "certs_scanner_exporter.yml"
-DEFAULT_EXTENSIONS = ("cer", "crt", "pem")
+DEFAULT_EXTENSIONS = ("cer", "crt", "pem", "der", "p7", "p7b", "p7c", "p7s")
+PKCS7_EXTENSIONS = ("p7", "p7b", "p7c", "p7s")
 DEFAULT_SKIP_EXTERNAL_FILESYSTEMS = True
 DEFAULT_EXTERNAL_FS_TYPES = (
     "9p",
@@ -118,12 +119,23 @@ PROMETHEUS_LABELS = (
     "skid",
     "issuer_serial",
     "is_ca",
+    "scan_time",
+)
+
+SCAN_PROMETHEUS_LABELS = (
+    "new_instance",
+    "nodename",
+    "new_env",
+    "new_is",
+    "new_job",
+    "scan_time",
 )
 
 PEM_CERT_RE = re.compile(
     br"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
     re.DOTALL,
 )
+PKCS7_PEM_RE = re.compile(br"-----BEGIN (?:PKCS7|CMS)-----")
 
 
 @dataclass(frozen=True)
@@ -155,6 +167,24 @@ class CertificateRecord:
     not_before_text: str
     not_after_text: str
     scan_time_text: str
+
+
+@dataclass(frozen=True)
+class ScanStats:
+    scanned_at: int
+    duration_seconds: float
+    files_seen: int
+    files_parsed: int
+    files_skipped: int
+    apps_seen: int
+    apps_parsed: int
+    k8s_objects_seen: int
+    certificates: int
+    success: int
+    parse_errors: Tuple[Tuple[str, int], ...] = ()
+
+    def error_count(self, reason: str) -> int:
+        return dict(self.parse_errors).get(reason, 0)
 
 
 @dataclass(frozen=True)
@@ -732,22 +762,37 @@ class CertificateScanner:
         self.external_fs_types = tuple(fs_type.lower() for fs_type in external_fs_types)
 
     def scan_once(self) -> Snapshot:
+        scan_started = time.monotonic()
         scan_time = int(time.time())
         records = []
         files_seen = 0
+        files_parsed = 0
+        files_skipped = 0
         apps_seen = 0
+        apps_parsed = 0
         k8s_objects_seen = 0
+        parse_errors: Dict[str, int] = {}
         for path in self.iter_certificate_files():
             files_seen += 1
             try:
-                records.extend(self.parse_file(path, scan_time))
+                file_records = self.parse_file(path, scan_time)
+                if file_records:
+                    files_parsed += 1
+                else:
+                    files_skipped += 1
+                records.extend(file_records)
             except Exception as exc:
+                parse_errors["file"] = parse_errors.get("file", 0) + 1
                 LOGGER.warning("failed to parse certificate file %s: %s", path, exc)
         for app in self.apps:
             apps_seen += 1
             try:
-                records.extend(self.parse_app(app, scan_time))
+                app_records = self.parse_app(app, scan_time)
+                if app_records:
+                    apps_parsed += 1
+                records.extend(app_records)
             except Exception as exc:
+                parse_errors["app"] = parse_errors.get("app", 0) + 1
                 LOGGER.warning(
                     "failed to parse certificate from %s:%s: %s",
                     app.name,
@@ -758,16 +803,32 @@ class CertificateScanner:
             k8s_records, k8s_objects_seen = self.parse_kubernetes(scan_time)
             records.extend(k8s_records)
         except Exception as exc:
+            parse_errors["kubernetes"] = parse_errors.get("kubernetes", 0) + 1
             LOGGER.warning("failed to scan Kubernetes certificates: %s", exc)
+        duration_seconds = time.monotonic() - scan_started
+        stats = ScanStats(
+            scanned_at=scan_time,
+            duration_seconds=duration_seconds,
+            files_seen=files_seen,
+            files_parsed=files_parsed,
+            files_skipped=files_skipped,
+            apps_seen=apps_seen,
+            apps_parsed=apps_parsed,
+            k8s_objects_seen=k8s_objects_seen,
+            certificates=len(records),
+            success=0 if parse_errors else 1,
+            parse_errors=tuple(sorted(parse_errors.items())),
+        )
         LOGGER.info(
-            "scan completed: files=%s apps=%s k8s_objects=%s certificates=%s",
+            "scan completed: files=%s apps=%s k8s_objects=%s certificates=%s duration=%.3fs",
             files_seen,
             apps_seen,
             k8s_objects_seen,
             len(records),
+            duration_seconds,
         )
         return Snapshot(
-            metrics=self.render_prometheus(records),
+            metrics=self.render_prometheus(records, stats),
             csv_text=self.render_csv(records),
             records_count=len(records),
             scanned_at=scan_time,
@@ -821,6 +882,10 @@ class CertificateScanner:
     def is_certificate_path(self, path: str) -> bool:
         return os.path.splitext(path)[1].lower().lstrip(".") in self.extensions
 
+    def is_pkcs7_content(self, path: str, data: bytes) -> bool:
+        extension = os.path.splitext(path)[1].lower().lstrip(".")
+        return extension in PKCS7_EXTENSIONS or bool(PKCS7_PEM_RE.search(data))
+
     def find_external_mounts(self) -> Tuple[str, ...]:
         if not self.skip_external_filesystems:
             return ()
@@ -847,17 +912,86 @@ class CertificateScanner:
     def parse_file(self, path: str, scan_time: int) -> List[CertificateRecord]:
         with open(path, "rb") as cert_file:
             data = cert_file.read()
+        return self.parse_certificate_data(data, path, scan_time)
+
+    def parse_certificate_data(
+        self,
+        data: bytes,
+        source_path: str,
+        scan_time: int,
+        filename: Optional[str] = None,
+        filepath: Optional[str] = None,
+    ) -> List[CertificateRecord]:
         blocks = PEM_CERT_RE.findall(data)
         if blocks:
             return [
                 record
                 for block in blocks
-                for record in self.parse_blob(block + b"\n", "PEM", path, scan_time)
+                for record in self.parse_blob(
+                    block + b"\n",
+                    "PEM",
+                    source_path,
+                    scan_time,
+                    filename=filename,
+                    filepath=filepath,
+                )
             ]
-        for inform in ("PEM", "DER"):
-            records = self.parse_blob(data, inform, path, scan_time)
+        if self.is_pkcs7_content(source_path, data):
+            records = self.parse_pkcs7(
+                data,
+                source_path,
+                scan_time,
+                filename=filename,
+                filepath=filepath,
+            )
             if records:
                 return records
+        for inform in ("PEM", "DER"):
+            records = self.parse_blob(
+                data,
+                inform,
+                source_path,
+                scan_time,
+                filename=filename,
+                filepath=filepath,
+            )
+            if records:
+                return records
+        return []
+
+    def parse_pkcs7(
+        self,
+        data: bytes,
+        source_path: str,
+        scan_time: int,
+        filename: Optional[str] = None,
+        filepath: Optional[str] = None,
+    ) -> List[CertificateRecord]:
+        for inform in ("PEM", "DER"):
+            try:
+                output = self.openssl_pkcs7(data, inform)
+            except ValueError as exc:
+                LOGGER.debug(
+                    "openssl pkcs7 failed for %s as %s: %s",
+                    source_path,
+                    inform,
+                    exc,
+                )
+                continue
+            blocks = PEM_CERT_RE.findall(output)
+            if blocks:
+                return [
+                    record
+                    for block in blocks
+                    for record in self.parse_blob(
+                        block + b"\n",
+                        "PEM",
+                        source_path,
+                        scan_time,
+                        filename=filename,
+                        filepath=filepath,
+                    )
+                ]
         return []
 
     def parse_blob(
@@ -1064,9 +1198,8 @@ class CertificateScanner:
                 key,
             )
             records.extend(
-                self.parse_blob(
+                self.parse_certificate_data(
                     data,
-                    "PEM",
                     source_path,
                     scan_time,
                     filename=self.kubernetes.api_url,
@@ -1123,6 +1256,21 @@ class CertificateScanner:
             raise ValueError(stderr or "openssl x509 returned non-zero exit status")
         return completed.stdout.decode("utf-8", "replace")
 
+    def openssl_pkcs7(self, data: bytes, inform: str) -> bytes:
+        command = [self.openssl_bin, "pkcs7", "-inform", inform, "-print_certs"]
+        completed = subprocess.run(
+            command,
+            input=data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=self.openssl_timeout,
+            check=False,
+        )
+        if completed.returncode != 0:
+            stderr = completed.stderr.decode("utf-8", "replace").strip()
+            raise ValueError(stderr or "openssl pkcs7 returned non-zero exit status")
+        return completed.stdout
+
     def openssl_s_client(self, host: str, port: int, server_name: str) -> bytes:
         command = [
             self.openssl_bin,
@@ -1146,8 +1294,12 @@ class CertificateScanner:
             raise ValueError(stderr or "openssl s_client returned non-zero exit status")
         return completed.stdout
 
-    def render_prometheus(self, records: Sequence[CertificateRecord]) -> str:
-        lines = []
+    def render_prometheus(
+        self,
+        records: Sequence[CertificateRecord],
+        stats: Optional[ScanStats] = None,
+    ) -> str:
+        lines = self.render_scan_prometheus(stats) if stats else []
         for record in records:
             rendered_labels = ",".join(
                 '%s="%s"' % (name, prometheus_escape(value))
@@ -1167,6 +1319,51 @@ class CertificateScanner:
                 % (rendered_labels, record.scan_time_epoch)
             )
         return "\n".join(lines) + ("\n" if lines else "")
+
+    def render_scan_prometheus(self, stats: ScanStats) -> List[str]:
+        rendered_labels = self.render_scan_labels(str(stats.scanned_at))
+        success_timestamp = stats.scanned_at if stats.success else 0
+        lines = [
+            "certs_scanner_scan_success{%s} %s" % (rendered_labels, stats.success),
+            "certs_scanner_last_success_timestamp{%s} %s"
+            % (rendered_labels, success_timestamp),
+            "certs_scanner_last_scan_duration_seconds{%s} %.6f"
+            % (rendered_labels, stats.duration_seconds),
+            "certs_scanner_files_seen_total{%s} %s"
+            % (rendered_labels, stats.files_seen),
+            "certs_scanner_files_parsed_total{%s} %s"
+            % (rendered_labels, stats.files_parsed),
+            "certs_scanner_files_skipped_total{%s} %s"
+            % (rendered_labels, stats.files_skipped),
+            "certs_scanner_apps_seen_total{%s} %s"
+            % (rendered_labels, stats.apps_seen),
+            "certs_scanner_apps_parsed_total{%s} %s"
+            % (rendered_labels, stats.apps_parsed),
+            "certs_scanner_kubernetes_objects_seen_total{%s} %s"
+            % (rendered_labels, stats.k8s_objects_seen),
+            "certs_scanner_certificates_total{%s} %s"
+            % (rendered_labels, stats.certificates),
+        ]
+        for reason in ("file", "app", "kubernetes"):
+            lines.append(
+                'certs_scanner_parse_errors_total{%s,reason="%s"} %s'
+                % (rendered_labels, reason, stats.error_count(reason))
+            )
+        return lines
+
+    def render_scan_labels(self, scan_time: str) -> str:
+        values = (
+            self.hostname,
+            self.hostname,
+            self.environment,
+            self.info_system,
+            "certs_scanner",
+            scan_time,
+        )
+        return ",".join(
+            '%s="%s"' % (name, prometheus_escape(value))
+            for name, value in zip(SCAN_PROMETHEUS_LABELS, values)
+        )
 
     def prometheus_labels(self, record: CertificateRecord) -> Tuple[str, ...]:
         return (
@@ -1189,6 +1386,7 @@ class CertificateScanner:
             record.skid,
             record.issuer_serial,
             record.is_ca,
+            str(record.scan_time_epoch),
         )
 
     def render_csv(self, records: Sequence[CertificateRecord]) -> str:

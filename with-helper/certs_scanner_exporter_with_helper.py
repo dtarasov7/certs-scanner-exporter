@@ -97,6 +97,22 @@ class HelperBackedScanner:
             for record in payload.get("records", [])
         ]
         scanned_at = int(payload.get("scanned_at") or 0)
+        parse_errors = payload.get("parse_errors") or {}
+        stats = common.ScanStats(
+            scanned_at=scanned_at,
+            duration_seconds=float(payload.get("duration_seconds") or 0.0),
+            files_seen=int(payload.get("files_seen") or 0),
+            files_parsed=int(payload.get("files_parsed") or 0),
+            files_skipped=int(payload.get("files_skipped") or 0),
+            apps_seen=int(payload.get("apps_seen") or 0),
+            apps_parsed=int(payload.get("apps_parsed") or 0),
+            k8s_objects_seen=int(payload.get("k8s_objects_seen") or 0),
+            certificates=len(records),
+            success=int(payload.get("success", 1)),
+            parse_errors=tuple(
+                sorted((str(key), int(value)) for key, value in parse_errors.items())
+            ),
+        )
         LOGGER.info(
             "helper scan completed: files=%s apps=%s k8s_objects=%s certificates=%s",
             payload.get("files_seen", 0),
@@ -105,7 +121,7 @@ class HelperBackedScanner:
             len(records),
         )
         return common.Snapshot(
-            metrics=self.renderer.render_prometheus(records),
+            metrics=self.renderer.render_prometheus(records, stats),
             csv_text=self.renderer.render_csv(records),
             records_count=len(records),
             scanned_at=scanned_at,
