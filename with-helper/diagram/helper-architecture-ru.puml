@@ -9,8 +9,7 @@ actor "Оператор" as Operator
 
 node "systemd service\nобычный пользователь" as UserService {
   component "certs_scanner_exporter_with_helper.py" as Exporter {
-    component "Metrics HTTP/HTTPS listener\n:9104" as MetricsListener
-    component "CSV HTTP/HTTPS listener\n:9105" as CsvListener
+    component "HTTP/HTTPS listener\n:9104" as HttpListener
     component "HelperBackedScanner" as HelperBackedScanner
     component "Renderer\nPrometheus + CSV" as Renderer
     database "Последний Snapshot" as Snapshot
@@ -37,10 +36,9 @@ cloud "Kubernetes API" as K8sApi {
 file "ServiceAccount token\nи cluster CA" as K8sCreds
 
 Operator --> Exporter : config / env / CLI
-Prometheus --> MetricsListener : GET /metrics
-CsvClient --> CsvListener : GET /csv
-Operator --> MetricsListener : GET /config
-Operator --> CsvListener : GET /config
+Prometheus --> HttpListener : GET /metrics
+CsvClient --> HttpListener : GET /csv
+Operator --> HttpListener : GET /config
 
 HelperBackedScanner --> Helper : sudo -n helper command
 Helper --> Scanner : один scan
@@ -61,8 +59,7 @@ K8sScanner --> OpenSSL : x509
 Helper --> HelperBackedScanner : JSON records stdout
 HelperBackedScanner --> Renderer : records
 Renderer --> Snapshot : Prometheus + CSV\nметрики сертификатов + scan metrics
-MetricsListener --> Snapshot
-CsvListener --> Snapshot
+HttpListener --> Snapshot
 
 Common ..> Exporter : config, HTTP, renderer types
 Common ..> Helper : scanner, records, config

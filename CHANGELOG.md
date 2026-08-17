@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.0] - 2026-07-22
+
+### Changed
+
+- `/metrics`, `/csv`, `/health`, and `/config` now share one HTTP listener on
+  port `9104` by default.
+
+### Added
+
+- The `group` Prometheus label and CSV column.
+
 ## [1.1.0] - 2026-06-29
 
 ### Added

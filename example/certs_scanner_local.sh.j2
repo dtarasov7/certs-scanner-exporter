@@ -1,0 +1,171 @@
+#!/bin/bash
+
+PS4='$LINENO: '
+
+#TMPF="/tmp/tmp-certs.tmp"
+TMPF=$(mktemp)
+trap 'rm -f "${TMPF}"' EXIT
+
+declare -A apps
+{% for app in certs_scanner_apps %}
+apps[{{ app.name }}]={{ app.port }}
+{% endfor %}
+
+function parsessl_net() {
+  # Проверяем - открыт ли порт
+  XX=$(ss -plunt | grep ":$PORT")
+  if [ "x" == "x$XX" ] ;
+  then
+    # порт не открыт
+    return 1
+  else
+    # Порт открыт
+    # получем сертификат
+    openssl s_client -showcerts -servername {{ ansible_hostname }} -connect {{ ansible_hostname }}:$PORT 2>/dev/null </dev/null >$TMPF
+    # парсим сертификат
+    DA=$(cat $TMPF | /usr/bin/openssl x509 -noout -dates | grep notAfter | sed -e 's#notAfter=##')
+    if [ "$DA" == "null" ] || [ "$DA" == "" ]; then
+      return 1
+    fi
+
+    DB=$(cat $TMPF | /usr/bin/openssl x509 -noout -dates | grep notBefore | sed -e 's#notBefore=##')
+    # ICN=$(cat $TMPF | /usr/bin/openssl x509 -noout -issuer | sed -e 's#.*CN = ##')
+    ICN=$(cat $TMPF | /usr/bin/openssl x509 -noout -issuer -nameopt utf8 | sed -e 's#.*CN *= *##' | sed -e "s#\"#'#g")
+    SCN=$(cat $TMPF | /usr/bin/openssl x509 -noout -subject -nameopt utf8 | sed -e 's#.*CN *= *##')
+    SERIAL=$(cat $TMPF | /usr/bin/openssl x509 -noout -serial | sed -e 's#serial=##')
+    SAN=$(cat $TMPF | /usr/bin/openssl x509 -noout -ext  subjectAltName | grep DNS | sed -e 's#, #;#g' | sed -e 's# ##g')
+    KU=$(cat $TMPF | /usr/bin/openssl x509 -noout -ext keyUsage | tail -1 | sed -e 's# ##g')
+    EKU=$(cat $TMPF | /usr/bin/openssl x509 -noout -ext extendedKeyUsage | tail -1 | sed -e 's# ##g')
+
+    SIG_ALG=$(cat $TMPF |/usr/bin/openssl x509 -noout -text | grep "Signature Algorithm" | head -n 1 | sed -e 's#^[[:space:]]*Signature Algorithm:[[:space:]]##')
+    KEY_SIZE=$(cat $TMPF |/usr/bin/openssl x509 -noout -text | grep -E "Public-Key:|Key-Length:" |  sed -e 's#.*(\([0-9]*\) bit)*#\1#')
+    SHA256=$(cat $TMPF |/usr/bin/openssl x509 -noout -fingerprint -sha256 | sed -e 's#SHA256 Fingerprint=##')
+    AKID=$(cat $TMPF |/usr/bin/openssl x509 -noout -ext authorityKeyIdentifier 2>/dev/null | grep -E "^[[:space:]]*keyid:" | sed -e 's#^[[:space:]]*keyid:##'| sed -e 's#:*##g')
+    SKID=$(cat $TMPF |/usr/bin/openssl x509 -noout -ext subjectKeyIdentifier 2>/dev/null | grep -v "Subject Key Identifier"| sed -e 's#^[[:space:]]*##'| sed -e 's#:*##g')
+    ISSUER_SERIAL=$(cat $TMPF |/usr/bin/openssl x509 -noout -ext authorityKeyIdentifier 2>/dev/null | grep -A 1 "serial:" | sed -e 's#^[[:space:]]*serial:##'| sed -e 's#:*##g')
+    IS_CA=$(cat $TMPF |/usr/bin/openssl x509 -noout -ext basicConstraints 2>/dev/null | grep "CA:" | sed -e 's#^[[:space:]]*##')
+
+    DAM=$(date -d "$DA" +'%s')
+    DBM=$(date -d "$DB" +'%s')
+    DCM=$(date +'%s')
+    if [ "$DAM" == "null" ] || [ "$DAM" == "" ] || [ "$DBM" == "null" ] || [ "$DBM" == "" ]; then
+      return 1
+    fi
+
+    if [ $DAM -lt $DCM ]; then
+      EXP="1"
+    else
+      EXP="0"
+    fi
+    return 0
+  fi
+}
+
+
+function parsessl_file() {
+  BF=$(basename $F)
+  DA=$(/usr/bin/openssl x509 -noout -in $F -dates | grep notAfter | sed -e 's#notAfter=##')
+  if [ "$DA" == "null" ] || [ "$DA" == "" ]; then
+    return 1
+  fi
+  DB=$(/usr/bin/openssl x509 -noout -in $F -dates | grep notBefore | sed -e 's#notBefore=##')
+  #ICN=$(/usr/bin/openssl x509 -noout -in $F -issuer | sed -e 's#.*CN = ##')
+  ICN=$(/usr/bin/openssl x509 -noout -in $F -issuer  -nameopt utf8 | sed -e 's#.*CN *= *##' | sed -e "s#\"#'#g")
+  SCN=$(/usr/bin/openssl x509 -noout -in $F -subject -nameopt utf8 | sed -e 's#.*CN *= *##')
+  SERIAL=$(/usr/bin/openssl x509 -noout -in $F -serial | sed -e 's#serial=##')
+  SAN=$(/usr/bin/openssl x509 -noout -in $F -ext  subjectAltName | grep DNS | sed -e 's#, #;#g' | sed -e 's# ##g')
+  KU=$(/usr/bin/openssl x509 -noout -in $F -ext keyUsage | tail -1 | sed -e 's# ##g')
+  EKU=$(/usr/bin/openssl x509 -noout -in $F -ext extendedKeyUsage | tail -1 | sed -e 's# ##g')
+
+
+  SIG_ALG=$(/usr/bin/openssl x509 -noout -in $F -text | grep "Signature Algorithm" | head -n 1 | sed -e 's#^[[:space:]]*Signature Algorithm:[[:space:]]##')
+  KEY_SIZE=$(/usr/bin/openssl x509 -noout -in $F -text | grep -E "Public-Key:|Key-Length:" |  sed -e 's#.*(\([0-9]*\) bit)*#\1#')
+  SHA256=$(/usr/bin/openssl x509 -noout -in $F -fingerprint -sha256 | sed -e 's#SHA256 Fingerprint=##')
+  AKID=$(/usr/bin/openssl x509 -noout -in $F -ext authorityKeyIdentifier 2>/dev/null | grep -E "^[[:space:]]*keyid:" | sed -e 's#^[[:space:]]*keyid:##'| sed -e 's#:*##g')
+  SKID=$(/usr/bin/openssl x509 -noout -in $F -ext subjectKeyIdentifier 2>/dev/null | grep -v "Subject Key Identifier"| sed -e 's#^[[:space:]]*##'| sed -e 's#:*##g')
+  ISSUER_SERIAL=$(/usr/bin/openssl x509 -noout -in $F -ext authorityKeyIdentifier 2>/dev/null | grep -A 1 "serial:" | sed -e 's#^[[:space:]]*serial:##'| sed -e 's#:*##g')
+  IS_CA=$(/usr/bin/openssl x509 -noout -in $F -ext basicConstraints 2>/dev/null | grep "CA:" | sed -e 's#^[[:space:]]*##')
+
+
+  DAM=$(date -d "$DA" +'%s')
+  DBM=$(date -d "$DB" +'%s')
+  DCM=$(date +'%s')
+  if [ "$DAM" == "null" ] || [ "$DAM" == "" ] || [ "$DBM" == "null" ] || [ "$DBM" == "" ]; then
+    return 1
+  fi
+
+  if [ $DAM -lt $DCM ]; then
+    EXP="1"
+  else
+    EXP="0"
+  fi
+  return 0
+}
+
+SCANTIME=$(date +'%s')
+STIME=$(date +'%d-%m-%Y %H:%M:%S')
+find / -path /proc -prune -o -path /run/user -prune -o {% for e in certs_scanner_cert_extentions %} -name *.{{ e }}{%- if not loop.last %} -o {% endif %}{% endfor %} {% for p in certs_scanner_exclude_certs %}| grep -v {{ p }} {% endfor %} >$TMPF
+if [[ $? -ne 0 ]]; then
+    echo "Failed to get certs list" >&2
+    # exit 1
+else
+  # цикл по спиcку сертификатов
+  cat $TMPF | while read F; do
+    if [ -f "$F" ]; then
+        # Разделяем файл на отдельные сертификаты и обрабатываем каждый во временном файле
+        # awk создает файлы вида /tmp/cert_split_01, /tmp/cert_split_02 и т.д.
+        awk 'BEGIN{i=1} /-----BEGIN CERTIFICATE-----/{i++;}{print > ("/tmp/cert_split_"i)}' "$F"
+        # Для сохранения оригинального пути в логе передаем его вторым аргументом
+        F_ORIGINAL="$F"
+        
+        for SPLIT_F in /tmp/cert_split_*; do
+            # Проверяем, что файл существует и не пустой
+            [ -s "$SPLIT_F" ] || continue
+            
+            # Передаем изолированный сертификат в функцию (функция внутри должна использовать $SPLIT_F вместо $F, либо переприсвойте F=$SPLIT_F внутри функции)
+            F="$SPLIT_F" 
+            
+            # вычисляем параметры сертификата
+            parsessl_file
+            if [[ $? -eq 0 ]]; then
+                # формируем запись (используем $F_ORIGINAL, чтобы в лог шел путь к бандлу, а не к темп-файлу)
+{% if certs_scanner_metrics | bool %}
+                echo "x509_cert_expired{nodename=\"{{ ansible_hostname }}\",env=\"{{ certs_scanner_env }}\",is=\"{{ certs_scanner_is }}\",group=\"{{ certs_scanner_group }}\",filename=\"$BF\",filepath=\"$F\",issuer_CN=\"$ICN\",subject_CN=\"$SCN\",serial=\"$SERIAL\",san=\"$SAN\",key_usage=\"$KU\",ext_key_usage=\"$EKU\"} $EXP"
+                echo "x509_cert_not_after{nodename=\"{{ ansible_hostname }}\",env=\"{{ certs_scanner_env }}\",is=\"{{ certs_scanner_is }}\",group=\"{{ certs_scanner_group }}\",filename=\"$BF\",filepath=\"$F\",issuer_CN=\"$ICN\",subject_CN=\"$SCN\",serial=\"$SERIAL\",san=\"$SAN\",key_usage=\"$KU\",ext_key_usage=\"$EKU\"} $DAM"
+                echo "x509_cert_not_before{nodename=\"{{ ansible_hostname }}\",env=\"{{ certs_scanner_env }}\",is=\"{{ certs_scanner_is }}\",group=\"{{ certs_scanner_group }}\",filename=\"$BF\",filepath=\"$F\",issuer_CN=\"$ICN\",subject_CN=\"$SCN\",serial=\"$SERIAL\",san=\"$SAN\",key_usage=\"$KU\",ext_key_usage=\"$EKU\"} $DBM"
+                echo "x509_cert_scan_time{nodename=\"{{ ansible_hostname }}\",env=\"{{ certs_scanner_env }}\",is=\"{{ certs_scanner_is }}\",group=\"{{ certs_scanner_group }}\",filename=\"$BF\",filepath=\"$F\",issuer_CN=\"$ICN\",subject_CN=\"$SCN\",serial=\"$SERIAL\",san=\"$SAN\",key_usage=\"$KU\",ext_key_usage=\"$EKU\"} $SCANTIME"
+{% else %}
+                DAN=$(date -d @$DAM +'%d-%m-%Y %H:%M:%S')
+                DBN=$(date -d @$DBM +'%d-%m-%Y %H:%M:%S')
+                echo "\"{{ ansible_hostname }}\";\"{{ certs_scanner_env }}\";\"{{ certs_scanner_is }}\";\"{{ certs_scanner_group }}\";\"$(basename $F_ORIGINAL)\";\"$F_ORIGINAL\";\"$ICN\";\"$SCN\";\"$SERIAL\";\"$SAN\";\"$KU\";\"$EKU\";\"$EXP \";\"$SIG_ALG\";\"$KEY_SIZE\";\"$SHA256\";\"$AKID\";\"$SKID\";\"$ISSUER_SERIAL\";\"$IS_CA\";\"$DBN\";\"$DAN\";\"$STIME\""
+{% endif %}
+            fi
+            # Удаляем временный файл после обработки
+            rm -f "$SPLIT_F"
+        done
+    fi
+  done
+fi
+
+for APP_NAME in "${!apps[@]}"
+do
+  PORT=${apps[$APP_NAME]}
+  # Проверяем возможность получения сертификата через сетевой запрос
+  # и вычисляем параметры сертификата
+  parsessl_net
+  if [[ $? -eq 0 ]]; then
+{% if certs_scanner_metrics | bool %}
+    echo "x509_cert_expired{nodename=\"{{ ansible_hostname }}\",env=\"{{ certs_scanner_env }}\",is=\"{{ certs_scanner_is }}\",group=\"{{ certs_scanner_group }}\",filename=\"$APP_NAME\",filepath=\"$APP_NAME:$PORT\",issuer_CN=\"$ICN\",subject_CN=\"$SCN\",serial=\"$SERIAL\",san=\"$SAN\",key_usage=\"$KU\",ext_key_usage=\"$EKU\"} $EXP"
+    echo "x509_cert_not_after{nodename=\"{{ ansible_hostname }}\",env=\"{{ certs_scanner_env }}\",is=\"{{ certs_scanner_is }}\",group=\"{{ certs_scanner_group }}\",filename=\"$APP_NAME\",filepath=\"$APP_NAME:$PORT\",issuer_CN=\"$ICN\",subject_CN=\"$SCN\",serial=\"$SERIAL\",san=\"$SAN\",key_usage=\"$KU\",ext_key_usage=\"$EKU\"} $DAM"
+    echo "x509_cert_not_before{nodename=\"{{ ansible_hostname }}\",env=\"{{ certs_scanner_env }}\",is=\"{{ certs_scanner_is }}\",group=\"{{ certs_scanner_group }}\",filename=\"$APP_NAME\",filepath=\"$APP_NAME:$PORT\",issuer_CN=\"$ICN\",subject_CN=\"$SCN\",serial=\"$SERIAL\",san=\"$SAN\",key_usage=\"$KU\",ext_key_usage=\"$EKU\"} $DBM"
+    echo "x509_cert_scan_time{nodename=\"{{ ansible_hostname }}\",env=\"{{ certs_scanner_env }}\",is=\"{{ certs_scanner_is }}\",group=\"{{ certs_scanner_group }}\",filename=\"$APP_NAME\",filepath=\"$APP_NAME:$PORT\",issuer_CN=\"$ICN\",subject_CN=\"$SCN\",serial=\"$SERIAL\",san=\"$SAN\",key_usage=\"$KU\",ext_key_usage=\"$EKU\"} $SCANTIME"
+{% else %}
+    DAN=$(date -d @$DAM +'%d-%m-%Y %H:%M:%S')
+    DBN=$(date -d @$DBM +'%d-%m-%Y %H:%M:%S')
+
+    echo "\"{{ ansible_hostname }}\";\"{{ certs_scanner_env }}\";\"{{ certs_scanner_is }}\";\"{{ certs_scanner_group }}\";\"$APP_NAME\";\"$APP_NAME:$PORT\";\"$ICN\";\"$SCN\";\"$SERIAL\";\"$SAN\";\"$KU\";\"$EKU\";\"$EXP \";\"$SIG_ALG\";\"$KEY_SIZE\";\"$SHA256\";\"$AKID\";\"$SKID\";\"$ISSUER_SERIAL\";\"$IS_CA\";\"$DBN\";\"$DAN\";\"$STIME\""
+{% endif %}
+  fi
+done
+
+exit 0

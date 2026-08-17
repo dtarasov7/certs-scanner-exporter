@@ -1,5 +1,5 @@
 ---
-certs_scanner_exporter_role_version: "1.1.0"
+certs_scanner_exporter_role_version: "1.2.0"
 certs_scanner_exporter_mode: "standalone"
 certs_scanner_exporter_source_dir: "{{ role_path }}/../.."
 certs_scanner_exporter_helper_source_dir: "{{ certs_scanner_exporter_source_dir }}/with-helper"
@@ -37,12 +37,11 @@ certs_scanner_exporter_roots:
   - "/"
 certs_scanner_exporter_env: "nd"
 certs_scanner_exporter_is: "nd"
+certs_scanner_exporter_metrics_group: "nd"
 certs_scanner_exporter_hostname: ""
 
-certs_scanner_exporter_metrics_host: "0.0.0.0"
-certs_scanner_exporter_metrics_port: 9104
-certs_scanner_exporter_csv_host: "0.0.0.0"
-certs_scanner_exporter_csv_port: 9105
+certs_scanner_exporter_http_host: "0.0.0.0"
+certs_scanner_exporter_http_port: 9104
 certs_scanner_exporter_http_tls_enabled: false
 certs_scanner_exporter_http_tls_cert_file: ""
 certs_scanner_exporter_http_tls_key_file: ""

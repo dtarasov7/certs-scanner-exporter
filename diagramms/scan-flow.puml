@@ -3,7 +3,7 @@ title Certificate scan flow
 
 start
 :Resolve effective config;
-:Start HTTP listeners;
+:Start HTTP listener;
 repeat
   :Read external mount points\nfrom /proc/self/mountinfo;
   :Walk configured roots;

@@ -3,7 +3,7 @@ title Поток сканирования сертификатов
 
 start
 :Разрешить effective config;
-:Запустить HTTP listeners;
+:Запустить HTTP listener;
 repeat
   :Прочитать external mount points\nиз /proc/self/mountinfo;
   :Обойти настроенные roots;

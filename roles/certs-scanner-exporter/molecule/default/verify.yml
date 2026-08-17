@@ -56,7 +56,7 @@
 
     - name: verify.yml - Read CSV endpoint
       ansible.builtin.uri:
-        url: "http://127.0.0.1:9105/csv"
+        url: "http://127.0.0.1:9104/csv"
         return_content: true
       register: certs_scanner_exporter_verify_csv
 

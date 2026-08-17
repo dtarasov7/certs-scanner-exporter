@@ -34,7 +34,7 @@ from urllib import error, parse, request
 
 LOGGER = logging.getLogger("certs_scanner_exporter")
 
-__VERSION__ = "1.1.0"
+__VERSION__ = "1.2.0"
 __AUTHOR__ = "Tarasov Dmitry"
 
 DEFAULT_EXTENSIONS = ("cer", "crt", "pem", "der", "p7", "p7b", "p7c", "p7s")
@@ -101,11 +101,10 @@ DEFAULT_HTTP_MAX_CONCURRENT_CLIENTS = 100
 DEFAULT_HTTP_REQUEST_TIMEOUT = 5.0
 
 PROMETHEUS_LABELS = (
-    "new_instance",
     "nodename",
-    "new_env",
-    "new_is",
-    "new_job",
+    "env",
+    "is",
+    "group",
     "filename",
     "filepath",
     "issuer_CN",
@@ -124,11 +123,10 @@ PROMETHEUS_LABELS = (
 )
 
 SCAN_PROMETHEUS_LABELS = (
-    "new_instance",
     "nodename",
-    "new_env",
-    "new_is",
-    "new_job",
+    "env",
+    "is",
+    "group",
     "scan_time",
 )
 
@@ -236,9 +234,9 @@ def build_http_ssl_context(
     cert_file: str,
     key_file: str,
 ) -> Optional[ssl.SSLContext]:
-    """Build the server-side TLS context for HTTP listeners.
+    """Build the server-side TLS context for the HTTP listener.
 
-    Создает server-side TLS context для HTTP listener-ов.
+    Создает server-side TLS context для HTTP listener-а.
     """
     if not tls_enabled:
         return None
@@ -725,11 +723,10 @@ def effective_config_from_args(args: argparse.Namespace) -> Dict[str, Any]:
         "roots": list(args.root),
         "certs_scanner_env": args.environment,
         "certs_scanner_is": args.info_system,
+        "certs_scanner_group": args.group,
         "hostname": args.hostname,
-        "metrics_host": args.metrics_host,
-        "metrics_port": args.metrics_port,
-        "csv_host": args.csv_host,
-        "csv_port": args.csv_port,
+        "http_host": args.http_host,
+        "http_port": args.http_port,
         "http_tls_enabled": args.http_tls_enabled,
         "http_tls_cert_file": args.http_tls_cert_file,
         "http_tls_key_file": args.http_tls_key_file,
@@ -1145,6 +1142,7 @@ class CertificateScanner:
         hostname: str,
         environment: str,
         info_system: str,
+        group: str = "nd",
         apps: Sequence[AppTarget] = (),
         kubernetes: KubernetesConfig = KubernetesConfig(),
         openssl_bin: str = "openssl",
@@ -1162,8 +1160,9 @@ class CertificateScanner:
             extensions: Certificate file extensions.
             excludes: Substrings skipped like legacy grep -v rules.
             hostname: Host name used in labels and default SNI.
-            environment: Value for new_env and CSV Env.
-            info_system: Value for new_is and CSV InfomSys.
+            environment: Value for env and CSV Env.
+            info_system: Value for is and CSV InfomSys.
+            group: Value for group and CSV Group.
             apps: TLS application endpoints to scan.
             kubernetes: Kubernetes API source settings.
             openssl_bin: Path to the openssl binary.
@@ -1178,6 +1177,7 @@ class CertificateScanner:
         self.hostname = hostname
         self.environment = environment
         self.info_system = info_system
+        self.group = group
         self.apps = tuple(apps)
         self.kubernetes = kubernetes
         self.openssl_bin = openssl_bin
@@ -2059,10 +2059,9 @@ class CertificateScanner:
         """Render labels shared by exporter scan metrics."""
         values = (
             self.hostname,
-            self.hostname,
             self.environment,
             self.info_system,
-            "certs_scanner",
+            self.group,
             scan_time,
         )
         return ",".join(
@@ -2071,9 +2070,9 @@ class CertificateScanner:
         )
 
     def prometheus_labels(self, record: CertificateRecord) -> Tuple[str, ...]:
-        """Build legacy-compatible Prometheus labels for one record.
+        """Build Prometheus labels for one record.
 
-        Формирует legacy-совместимые Prometheus labels для одной записи.
+        Формирует Prometheus labels для одной записи.
 
         Args:
             record: Parsed certificate record.
@@ -2083,10 +2082,9 @@ class CertificateScanner:
         """
         return (
             self.hostname,
-            self.hostname,
             self.environment,
             self.info_system,
-            "certs_scanner",
+            self.group,
             record.filename,
             record.filepath,
             record.issuer_cn,
@@ -2129,6 +2127,7 @@ class CertificateScanner:
                     self.hostname,
                     self.environment,
                     self.info_system,
+                    self.group,
                     record.filename,
                     record.filepath,
                     record.issuer_cn,
@@ -2162,10 +2161,8 @@ class ExporterServer:
     def __init__(
         self,
         scanner: CertificateScanner,
-        metrics_host: str,
-        metrics_port: int,
-        csv_host: str,
-        csv_port: int,
+        http_host: str,
+        http_port: int,
         scan_interval: float,
         config_text: str,
         http_tls_enabled: bool = DEFAULT_HTTP_TLS_ENABLED,
@@ -2181,13 +2178,11 @@ class ExporterServer:
 
         Args:
             scanner: Certificate scanner instance.
-            metrics_host: Metrics listen host.
-            metrics_port: Metrics listen port.
-            csv_host: CSV listen host.
-            csv_port: CSV listen port.
+            http_host: HTTP listen host.
+            http_port: HTTP listen port.
             scan_interval: Delay between scans in seconds.
             config_text: Effective config returned by /config.
-            http_tls_enabled: Enable TLS for both HTTP listeners.
+            http_tls_enabled: Enable TLS for the HTTP listener.
             http_tls_cert_file: Certificate chain file for HTTP TLS.
             http_tls_key_file: Private key file for HTTP TLS.
             http_max_request_line: Maximum request line size in bytes.
@@ -2195,10 +2190,8 @@ class ExporterServer:
             http_max_concurrent_clients: Maximum concurrent client handlers.
         """
         self.scanner = scanner
-        self.metrics_host = metrics_host
-        self.metrics_port = metrics_port
-        self.csv_host = csv_host
-        self.csv_port = csv_port
+        self.http_host = http_host
+        self.http_port = http_port
         self.scan_interval = scan_interval
         self.config_text = config_text
         self.http_tls_enabled = http_tls_enabled
@@ -2230,9 +2223,9 @@ class ExporterServer:
         return self.client_semaphore
 
     async def run(self) -> None:
-        """Start scan loop and both HTTP listeners.
+        """Start scan loop and the HTTP listener.
 
-        Запускает цикл сканирования и оба HTTP listener.
+        Запускает цикл сканирования и HTTP listener.
 
         Returns:
             Never returns until cancelled or interrupted.
@@ -2244,40 +2237,26 @@ class ExporterServer:
         )
         scheme = "https" if tls_context else "http"
         stream_limit = max(self.http_max_request_line, self.http_max_headers_size) + 2
-        metrics_server = await asyncio.start_server(
-            lambda reader, writer: self.handle_http(reader, writer, "metrics"),
-            self.metrics_host,
-            self.metrics_port,
+        http_server = await asyncio.start_server(
+            self.handle_http,
+            self.http_host,
+            self.http_port,
             ssl=tls_context,
             limit=stream_limit,
         )
-        try:
-            csv_server = await asyncio.start_server(
-                lambda reader, writer: self.handle_http(reader, writer, "csv"),
-                self.csv_host,
-                self.csv_port,
-                ssl=tls_context,
-                limit=stream_limit,
-            )
-        except Exception:
-            metrics_server.close()
-            await metrics_server.wait_closed()
-            raise
         scan_task = asyncio.create_task(self.scan_loop())
 
         LOGGER.info(
-            "serving prometheus metrics on %s://%s:%s",
+            "serving HTTP endpoints on %s://%s:%s",
             scheme,
-            self.metrics_host,
-            self.metrics_port,
+            self.http_host,
+            self.http_port,
         )
-        LOGGER.info("serving csv on %s://%s:%s", scheme, self.csv_host, self.csv_port)
 
-        async with metrics_server, csv_server:
+        async with http_server:
             await asyncio.gather(
                 scan_task,
-                metrics_server.serve_forever(),
-                csv_server.serve_forever(),
+                http_server.serve_forever(),
             )
 
     async def scan_loop(self) -> None:
@@ -2304,7 +2283,6 @@ class ExporterServer:
         self,
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
-        output_kind: str,
     ) -> None:
         """Handle one minimal HTTP/1.1 request.
 
@@ -2313,7 +2291,6 @@ class ExporterServer:
         Args:
             reader: Client stream reader.
             writer: Client stream writer.
-            output_kind: Default payload kind for this listener.
         """
         acquired = False
         try:
@@ -2390,17 +2367,25 @@ class ExporterServer:
             elif path == "/config":
                 body = self.config_text.encode("utf-8")
                 content_type = "text/yaml; charset=utf-8"
-            else:
-                # EN: Each listener has one default payload; /config is shared.
-                # RU: У каждого listener свой payload по умолчанию; /config общий.
+            elif path in ("/metrics", "/csv"):
                 async with self.get_snapshot_lock():
                     snapshot = self.snapshot
-                if output_kind == "metrics":
+                if path == "/metrics":
                     body = snapshot.metrics.encode("utf-8")
                     content_type = "text/plain; version=0.0.4; charset=utf-8"
                 else:
                     body = snapshot.csv_text.encode("utf-8")
                     content_type = "text/csv; charset=utf-8"
+            else:
+                await self.write_response(
+                    writer,
+                    404,
+                    "Not Found",
+                    b"not found\n",
+                    "text/plain; charset=utf-8",
+                    include_body=method != "HEAD",
+                )
+                return
 
             await self.write_response(
                 writer,
@@ -2652,41 +2637,35 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--hostname",
         default=None,
-        help="Value for new_instance and nodename labels.",
+        help="Value for the nodename label.",
     )
     parser.add_argument(
         "--env",
         dest="environment",
         default=None,
-        help="Value for new_env label and CSV Env field.",
+        help="Value for the env label and CSV Env field.",
     )
     parser.add_argument(
-        "--new-is",
+        "--is",
         dest="info_system",
         default=None,
-        help="Value for new_is label and CSV InfomSys field.",
+        help="Value for the is label and CSV InfomSys field.",
     )
     parser.add_argument(
-        "--metrics-host",
+        "--group",
         default=None,
-        help="Prometheus HTTP listen address.",
+        help="Value for the group label and CSV Group field.",
     )
     parser.add_argument(
-        "--metrics-port",
+        "--http-host",
+        default=None,
+        help="HTTP listen address.",
+    )
+    parser.add_argument(
+        "--http-port",
         type=int,
         default=None,
-        help="Prometheus HTTP listen port.",
-    )
-    parser.add_argument(
-        "--csv-host",
-        default=None,
-        help="CSV HTTP listen address.",
-    )
-    parser.add_argument(
-        "--csv-port",
-        type=int,
-        default=None,
-        help="CSV HTTP listen port.",
+        help="HTTP listen port.",
     )
     http_tls_group = parser.add_mutually_exclusive_group()
     http_tls_group.add_argument(
@@ -2694,24 +2673,24 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         dest="http_tls_enabled",
         action="store_true",
         default=None,
-        help="Enable TLS for both metrics and CSV HTTP listeners.",
+        help="Enable TLS for the HTTP listener.",
     )
     http_tls_group.add_argument(
         "--no-http-tls-enabled",
         dest="http_tls_enabled",
         action="store_false",
         default=None,
-        help="Disable TLS for metrics and CSV HTTP listeners.",
+        help="Disable TLS for the HTTP listener.",
     )
     parser.add_argument(
         "--http-tls-cert-file",
         default=None,
-        help="Certificate chain file for metrics and CSV TLS.",
+        help="Certificate chain file for HTTP TLS.",
     )
     parser.add_argument(
         "--http-tls-key-file",
         default=None,
-        help="Private key file for metrics and CSV TLS.",
+        help="Private key file for HTTP TLS.",
     )
     parser.add_argument(
         "--http-max-request-line",
@@ -2959,44 +2938,35 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
             env_or_config(
                 "CERTS_SCANNER_IS",
                 config,
-                ("info_system", "new_is", "certs_scanner_is"),
+                ("info_system", "is", "certs_scanner_is"),
                 "nd",
             )
         )
-    if args.metrics_host is None:
-        args.metrics_host = str(
+    if args.group is None:
+        args.group = str(
             env_or_config(
-                "CERTS_SCANNER_METRICS_HOST",
+                "CERTS_SCANNER_GROUP",
                 config,
-                ("metrics_host", "certs_scanner_metrics_host"),
+                ("group", "certs_scanner_group"),
+                "nd",
+            )
+        )
+    if args.http_host is None:
+        args.http_host = str(
+            env_or_config(
+                "CERTS_SCANNER_HTTP_HOST",
+                config,
+                ("http_host", "certs_scanner_http_host"),
                 "0.0.0.0",
             )
         )
-    if args.metrics_port is None:
-        args.metrics_port = int(
+    if args.http_port is None:
+        args.http_port = int(
             env_or_config(
-                "CERTS_SCANNER_METRICS_PORT",
+                "CERTS_SCANNER_HTTP_PORT",
                 config,
-                ("metrics_port", "certs_scanner_metrics_port"),
+                ("http_port", "certs_scanner_http_port"),
                 9104,
-            )
-        )
-    if args.csv_host is None:
-        args.csv_host = str(
-            env_or_config(
-                "CERTS_SCANNER_CSV_HOST",
-                config,
-                ("csv_host", "certs_scanner_csv_host"),
-                "0.0.0.0",
-            )
-        )
-    if args.csv_port is None:
-        args.csv_port = int(
-            env_or_config(
-                "CERTS_SCANNER_CSV_PORT",
-                config,
-                ("csv_port", "certs_scanner_csv_port"),
-                9105,
             )
         )
     if args.http_tls_enabled is None:
@@ -3288,6 +3258,7 @@ def build_scanner(args: argparse.Namespace) -> CertificateScanner:
         hostname=args.hostname,
         environment=args.environment,
         info_system=args.info_system,
+        group=args.group,
         apps=args.apps,
         kubernetes=KubernetesConfig(
             enabled=args.kubernetes_enabled,
@@ -3356,10 +3327,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     server = ExporterServer(
         scanner=scanner,
-        metrics_host=args.metrics_host,
-        metrics_port=args.metrics_port,
-        csv_host=args.csv_host,
-        csv_port=args.csv_port,
+        http_host=args.http_host,
+        http_port=args.http_port,
         scan_interval=args.scan_interval,
         config_text=args.config_text,
         http_tls_enabled=args.http_tls_enabled,

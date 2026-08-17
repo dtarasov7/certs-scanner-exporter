@@ -1,5 +1,12 @@
 # История изменений
 
+## 1.2.0 - 2026-07-22
+
+- Все endpoints exporter переведены на один HTTP listener.
+- Добавлена переменная `certs_scanner_exporter_metrics_group` для Prometheus
+  label и CSV-столбца `group`.
+- Устанавливаемая версия exporter обновлена до 1.2.0.
+
 ## 1.1.0 - 2026-06-29
 
 - Обновлена устанавливаемая версия exporter до 1.1.0.

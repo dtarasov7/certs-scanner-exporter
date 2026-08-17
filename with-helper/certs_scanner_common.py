@@ -33,7 +33,7 @@ from urllib import error, parse, request
 
 LOGGER = logging.getLogger("certs_scanner_common")
 
-__VERSION__ = "1.1.0"
+__VERSION__ = "1.2.0"
 __AUTHOR__ = "Tarasov Dmitry"
 
 DEFAULT_CONFIG_PATH = "certs_scanner_exporter.yml"
@@ -100,11 +100,10 @@ DEFAULT_HTTP_MAX_CONCURRENT_CLIENTS = 100
 DEFAULT_HTTP_REQUEST_TIMEOUT = 5.0
 
 PROMETHEUS_LABELS = (
-    "new_instance",
     "nodename",
-    "new_env",
-    "new_is",
-    "new_job",
+    "env",
+    "is",
+    "group",
     "filename",
     "filepath",
     "issuer_CN",
@@ -123,11 +122,10 @@ PROMETHEUS_LABELS = (
 )
 
 SCAN_PROMETHEUS_LABELS = (
-    "new_instance",
     "nodename",
-    "new_env",
-    "new_is",
-    "new_job",
+    "env",
+    "is",
+    "group",
     "scan_time",
 )
 
@@ -229,7 +227,7 @@ def build_http_ssl_context(
     cert_file: str,
     key_file: str,
 ) -> Optional[ssl.SSLContext]:
-    """Build the server-side TLS context for HTTP listeners."""
+    """Build the server-side TLS context for the HTTP listener."""
     if not tls_enabled:
         return None
     if not cert_file or not key_file:
@@ -538,11 +536,10 @@ def effective_config_from_args(args: argparse.Namespace) -> Dict[str, Any]:
         "roots": list(args.root),
         "certs_scanner_env": args.environment,
         "certs_scanner_is": args.info_system,
+        "certs_scanner_group": args.group,
         "hostname": args.hostname,
-        "metrics_host": args.metrics_host,
-        "metrics_port": args.metrics_port,
-        "csv_host": args.csv_host,
-        "csv_port": args.csv_port,
+        "http_host": args.http_host,
+        "http_port": args.http_port,
         "http_tls_enabled": args.http_tls_enabled,
         "http_tls_cert_file": args.http_tls_cert_file,
         "http_tls_key_file": args.http_tls_key_file,
@@ -739,6 +736,7 @@ class CertificateScanner:
         hostname: str,
         environment: str,
         info_system: str,
+        group: str = "nd",
         apps: Sequence[AppTarget] = (),
         kubernetes: KubernetesConfig = KubernetesConfig(),
         openssl_bin: str = "openssl",
@@ -753,6 +751,7 @@ class CertificateScanner:
         self.hostname = hostname
         self.environment = environment
         self.info_system = info_system
+        self.group = group
         self.apps = tuple(apps)
         self.kubernetes = kubernetes
         self.openssl_bin = openssl_bin
@@ -1354,10 +1353,9 @@ class CertificateScanner:
     def render_scan_labels(self, scan_time: str) -> str:
         values = (
             self.hostname,
-            self.hostname,
             self.environment,
             self.info_system,
-            "certs_scanner",
+            self.group,
             scan_time,
         )
         return ",".join(
@@ -1368,10 +1366,9 @@ class CertificateScanner:
     def prometheus_labels(self, record: CertificateRecord) -> Tuple[str, ...]:
         return (
             self.hostname,
-            self.hostname,
             self.environment,
             self.info_system,
-            "certs_scanner",
+            self.group,
             record.filename,
             record.filepath,
             record.issuer_cn,
@@ -1404,6 +1401,7 @@ class CertificateScanner:
                     self.hostname,
                     self.environment,
                     self.info_system,
+                    self.group,
                     record.filename,
                     record.filepath,
                     record.issuer_cn,
@@ -1437,10 +1435,8 @@ class ExporterServer:
     def __init__(
         self,
         scanner: Any,
-        metrics_host: str,
-        metrics_port: int,
-        csv_host: str,
-        csv_port: int,
+        http_host: str,
+        http_port: int,
         scan_interval: float,
         config_text: str,
         http_tls_enabled: bool = DEFAULT_HTTP_TLS_ENABLED,
@@ -1451,10 +1447,8 @@ class ExporterServer:
         http_max_concurrent_clients: int = DEFAULT_HTTP_MAX_CONCURRENT_CLIENTS,
     ) -> None:
         self.scanner = scanner
-        self.metrics_host = metrics_host
-        self.metrics_port = metrics_port
-        self.csv_host = csv_host
-        self.csv_port = csv_port
+        self.http_host = http_host
+        self.http_port = http_port
         self.scan_interval = scan_interval
         self.config_text = config_text
         self.http_tls_enabled = http_tls_enabled
@@ -1485,38 +1479,24 @@ class ExporterServer:
         )
         scheme = "https" if tls_context else "http"
         stream_limit = max(self.http_max_request_line, self.http_max_headers_size) + 2
-        metrics_server = await asyncio.start_server(
-            lambda reader, writer: self.handle_http(reader, writer, "metrics"),
-            self.metrics_host,
-            self.metrics_port,
+        http_server = await asyncio.start_server(
+            self.handle_http,
+            self.http_host,
+            self.http_port,
             ssl=tls_context,
             limit=stream_limit,
         )
-        try:
-            csv_server = await asyncio.start_server(
-                lambda reader, writer: self.handle_http(reader, writer, "csv"),
-                self.csv_host,
-                self.csv_port,
-                ssl=tls_context,
-                limit=stream_limit,
-            )
-        except Exception:
-            metrics_server.close()
-            await metrics_server.wait_closed()
-            raise
         scan_task = asyncio.create_task(self.scan_loop())
         LOGGER.info(
-            "serving prometheus metrics on %s://%s:%s",
+            "serving HTTP endpoints on %s://%s:%s",
             scheme,
-            self.metrics_host,
-            self.metrics_port,
+            self.http_host,
+            self.http_port,
         )
-        LOGGER.info("serving csv on %s://%s:%s", scheme, self.csv_host, self.csv_port)
-        async with metrics_server, csv_server:
+        async with http_server:
             await asyncio.gather(
                 scan_task,
-                metrics_server.serve_forever(),
-                csv_server.serve_forever(),
+                http_server.serve_forever(),
             )
 
     async def scan_loop(self) -> None:
@@ -1536,7 +1516,6 @@ class ExporterServer:
         self,
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
-        output_kind: str,
     ) -> None:
         acquired = False
         try:
@@ -1609,15 +1588,25 @@ class ExporterServer:
             elif path == "/config":
                 body = self.config_text.encode("utf-8")
                 content_type = "text/yaml; charset=utf-8"
-            else:
+            elif path in ("/metrics", "/csv"):
                 async with self.get_snapshot_lock():
                     snapshot = self.snapshot
-                if output_kind == "metrics":
+                if path == "/metrics":
                     body = snapshot.metrics.encode("utf-8")
                     content_type = "text/plain; version=0.0.4; charset=utf-8"
                 else:
                     body = snapshot.csv_text.encode("utf-8")
                     content_type = "text/csv; charset=utf-8"
+            else:
+                await self.write_response(
+                    writer,
+                    404,
+                    "Not Found",
+                    b"not found\n",
+                    "text/plain; charset=utf-8",
+                    include_body=method != "HEAD",
+                )
+                return
             await self.write_response(
                 writer,
                 200,
@@ -1777,11 +1766,10 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--app", action="append", default=None)
     parser.add_argument("--hostname", default=None)
     parser.add_argument("--env", dest="environment", default=None)
-    parser.add_argument("--new-is", dest="info_system", default=None)
-    parser.add_argument("--metrics-host", default=None)
-    parser.add_argument("--metrics-port", type=int, default=None)
-    parser.add_argument("--csv-host", default=None)
-    parser.add_argument("--csv-port", type=int, default=None)
+    parser.add_argument("--is", dest="info_system", default=None)
+    parser.add_argument("--group", default=None)
+    parser.add_argument("--http-host", default=None)
+    parser.add_argument("--http-port", type=int, default=None)
     http_tls_group = parser.add_mutually_exclusive_group()
     http_tls_group.add_argument(
         "--http-tls-enabled",
@@ -1945,44 +1933,35 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
             env_or_config(
                 "CERTS_SCANNER_IS",
                 config,
-                ("info_system", "new_is", "certs_scanner_is"),
+                ("info_system", "is", "certs_scanner_is"),
                 "nd",
             )
         )
-    if args.metrics_host is None:
-        args.metrics_host = str(
+    if args.group is None:
+        args.group = str(
             env_or_config(
-                "CERTS_SCANNER_METRICS_HOST",
+                "CERTS_SCANNER_GROUP",
                 config,
-                ("metrics_host", "certs_scanner_metrics_host"),
+                ("group", "certs_scanner_group"),
+                "nd",
+            )
+        )
+    if args.http_host is None:
+        args.http_host = str(
+            env_or_config(
+                "CERTS_SCANNER_HTTP_HOST",
+                config,
+                ("http_host", "certs_scanner_http_host"),
                 "0.0.0.0",
             )
         )
-    if args.metrics_port is None:
-        args.metrics_port = int(
+    if args.http_port is None:
+        args.http_port = int(
             env_or_config(
-                "CERTS_SCANNER_METRICS_PORT",
+                "CERTS_SCANNER_HTTP_PORT",
                 config,
-                ("metrics_port", "certs_scanner_metrics_port"),
+                ("http_port", "certs_scanner_http_port"),
                 9104,
-            )
-        )
-    if args.csv_host is None:
-        args.csv_host = str(
-            env_or_config(
-                "CERTS_SCANNER_CSV_HOST",
-                config,
-                ("csv_host", "certs_scanner_csv_host"),
-                "0.0.0.0",
-            )
-        )
-    if args.csv_port is None:
-        args.csv_port = int(
-            env_or_config(
-                "CERTS_SCANNER_CSV_PORT",
-                config,
-                ("csv_port", "certs_scanner_csv_port"),
-                9105,
             )
         )
     if args.http_tls_enabled is None:
@@ -2261,6 +2240,7 @@ def build_scanner(args: argparse.Namespace) -> CertificateScanner:
         hostname=args.hostname,
         environment=args.environment,
         info_system=args.info_system,
+        group=args.group,
         apps=args.apps,
         kubernetes=KubernetesConfig(
             enabled=args.kubernetes_enabled,

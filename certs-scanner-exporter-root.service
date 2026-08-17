@@ -36,7 +36,7 @@ MemoryDenyWriteExecute=true
 SystemCallArchitectures=native
 RestrictRealtime=true
 
-# HTTP listeners and openssl s_client need network sockets.
+# The HTTP listener and openssl s_client need network sockets.
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 [Install]

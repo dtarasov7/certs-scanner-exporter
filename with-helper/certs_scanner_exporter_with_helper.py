@@ -269,10 +269,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     server = common.ExporterServer(
         scanner=scanner,
-        metrics_host=args.metrics_host,
-        metrics_port=args.metrics_port,
-        csv_host=args.csv_host,
-        csv_port=args.csv_port,
+        http_host=args.http_host,
+        http_port=args.http_port,
         scan_interval=args.scan_interval,
         config_text=args.config_text,
         http_tls_enabled=args.http_tls_enabled,

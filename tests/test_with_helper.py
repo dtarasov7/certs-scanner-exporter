@@ -75,6 +75,7 @@ class HelperBackedScannerTest(unittest.TestCase):
             hostname="test-host",
             environment="test-env",
             info_system="test-is",
+            group="test-group",
         )
         scanner = helper_exporter.HelperBackedScanner(
             renderer=renderer,
@@ -87,8 +88,15 @@ class HelperBackedScannerTest(unittest.TestCase):
         self.assertEqual(snapshot.records_count, 1)
         self.assertEqual(snapshot.scanned_at, 123)
         self.assertIn('filename="sample.crt"', snapshot.metrics)
+        self.assertIn('nodename="test-host"', snapshot.metrics)
+        self.assertIn('env="test-env"', snapshot.metrics)
+        self.assertIn('is="test-is"', snapshot.metrics)
+        self.assertIn('group="test-group"', snapshot.metrics)
         self.assertIn('sig_alg="sha256WithRSAEncryption"', snapshot.metrics)
-        self.assertIn('"test-host";"test-env";"test-is"', snapshot.csv_text)
+        self.assertIn(
+            '"test-host";"test-env";"test-is";"test-group"',
+            snapshot.csv_text,
+        )
 
     def test_helper_backed_scanner_rejects_invalid_json(self):
         renderer = common.CertificateScanner(
@@ -151,6 +159,8 @@ class HelperBackedScannerTest(unittest.TestCase):
                 "8192",
                 "--http-max-concurrent-clients",
                 "25",
+                "--group",
+                "platform",
             ]
         )
 
@@ -160,6 +170,7 @@ class HelperBackedScannerTest(unittest.TestCase):
         self.assertEqual(args.http_max_request_line, 2048)
         self.assertEqual(args.http_max_headers_size, 8192)
         self.assertEqual(args.http_max_concurrent_clients, 25)
+        self.assertEqual(args.group, "platform")
 
     def test_common_kubernetes_paths_include_resource_kind(self):
         scanner = common.CertificateScanner(

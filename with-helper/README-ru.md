@@ -14,13 +14,15 @@
 
 PlantUML-диаграмма этого варианта: `diagram/helper-architecture-ru.puml`.
 
-TLS и HTTP-лимиты на `/metrics` и `/csv` настраиваются теми же параметрами,
-что и в основном exporter: `http_tls_enabled`, `http_tls_cert_file`,
-`http_tls_key_file`, `http_max_request_line`, `http_max_headers_size`,
-`http_max_concurrent_clients`.
+`/metrics`, `/csv`, `/health` и `/config` используют общий listener,
+настраиваемый через `http_host` и `http_port` (по умолчанию `0.0.0.0:9104`).
+TLS и HTTP-лимиты настраиваются теми же параметрами, что и в основном exporter:
+`http_tls_enabled`, `http_tls_cert_file`, `http_tls_key_file`,
+`http_max_request_line`, `http_max_headers_size`, `http_max_concurrent_clients`.
 
 Разбор сертификатов, включая DER и PKCS#7/CMS-файлы, и scan metrics
-`certs_scanner_*` совпадают с основным exporter.
+`certs_scanner_*` совпадают с основным exporter. Prometheus metrics используют
+общие labels `nodename`, `env`, `is` и `group`.
 
 Пример sudoers:
 

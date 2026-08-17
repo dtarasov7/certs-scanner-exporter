@@ -5,14 +5,13 @@ roots:
 
 certs_scanner_env: {{ certs_scanner_exporter_env | to_json }}
 certs_scanner_is: {{ certs_scanner_exporter_is | to_json }}
+certs_scanner_group: {{ certs_scanner_exporter_metrics_group | to_json }}
 {% if certs_scanner_exporter_hostname | length > 0 %}
 hostname: {{ certs_scanner_exporter_hostname | to_json }}
 {% endif %}
 
-metrics_host: {{ certs_scanner_exporter_metrics_host | to_json }}
-metrics_port: {{ certs_scanner_exporter_metrics_port }}
-csv_host: {{ certs_scanner_exporter_csv_host | to_json }}
-csv_port: {{ certs_scanner_exporter_csv_port }}
+http_host: {{ certs_scanner_exporter_http_host | to_json }}
+http_port: {{ certs_scanner_exporter_http_port }}
 http_tls_enabled: {{ certs_scanner_exporter_http_tls_enabled | bool | lower }}
 http_tls_cert_file: {{ certs_scanner_exporter_http_tls_cert_file | to_json }}
 http_tls_key_file: {{ certs_scanner_exporter_http_tls_key_file | to_json }}

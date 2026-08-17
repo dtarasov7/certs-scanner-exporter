@@ -1,6 +1,6 @@
 # certs-scanner-exporter role
 
-Version: 1.1.0
+Version: 1.2.0
 
 The role installs `certs_scanner_exporter` on a target host as a systemd
 service. Two modes are supported:
@@ -19,7 +19,7 @@ All variables use the `certs_scanner_exporter_` prefix.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `certs_scanner_exporter_role_version` | `1.1.0` | Role version. |
+| `certs_scanner_exporter_role_version` | `1.2.0` | Role version. |
 | `certs_scanner_exporter_mode` | `standalone` | Runtime mode: `standalone` or `helper`. |
 | `certs_scanner_exporter_source_dir` | `{{ role_path }}/../..` | Directory with the single standalone exporter source copy on the control node. |
 | `certs_scanner_exporter_helper_source_dir` | `{{ certs_scanner_exporter_source_dir }}/with-helper` | Directory with the single helper-mode source copy on the control node. |
@@ -30,12 +30,11 @@ All variables use the `certs_scanner_exporter_` prefix.
 | `certs_scanner_exporter_user` | `sys_certs_scanner` | User for helper mode. |
 | `certs_scanner_exporter_group` | `sys_certs_scanner` | Group for helper mode. |
 | `certs_scanner_exporter_roots` | `["/"]` | File scan roots. |
-| `certs_scanner_exporter_env` | `nd` | `new_env` label and CSV Env value. |
-| `certs_scanner_exporter_is` | `nd` | `new_is` label and CSV InfomSys value. |
-| `certs_scanner_exporter_metrics_host` | `0.0.0.0` | `/metrics` listener address. |
-| `certs_scanner_exporter_metrics_port` | `9104` | `/metrics` listener port. |
-| `certs_scanner_exporter_csv_host` | `0.0.0.0` | `/csv` listener address. |
-| `certs_scanner_exporter_csv_port` | `9105` | `/csv` listener port. |
+| `certs_scanner_exporter_env` | `nd` | `env` label and CSV Env value. |
+| `certs_scanner_exporter_is` | `nd` | `is` label and CSV InfomSys value. |
+| `certs_scanner_exporter_metrics_group` | `nd` | `group` label and CSV Group value. |
+| `certs_scanner_exporter_http_host` | `0.0.0.0` | Shared HTTP listener address. |
+| `certs_scanner_exporter_http_port` | `9104` | Shared `/metrics`, `/csv`, `/health`, and `/config` listener port. |
 | `certs_scanner_exporter_http_tls_enabled` | `false` | Enable HTTPS for `/metrics` and `/csv`. |
 | `certs_scanner_exporter_http_tls_cert_file` | `""` | TLS certificate chain path. |
 | `certs_scanner_exporter_http_tls_key_file` | `""` | TLS private key path. |
@@ -90,6 +89,7 @@ all:
       certs_scanner_exporter_mode: "standalone"
       certs_scanner_exporter_env: "prod"
       certs_scanner_exporter_is: "billing"
+      certs_scanner_exporter_metrics_group: "platform"
       certs_scanner_exporter_roots:
         - "/etc"
         - "/opt"

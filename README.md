@@ -1,13 +1,12 @@
 # certs_scanner_exporter
 
-[![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-blue.svg)](CHANGELOG.md)
+[![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-blue.svg)](CHANGELOG.md)
 
 Asynchronous Python 3.8 exporter for local X.509 certificate inventory.
 
 The exporter scans certificate files in the background, fetches certificates
-from configured local TLS applications, and serves the last completed scan on
-separate HTTP ports for Prometheus and CSV output. Metric names and labels are
-compatible with the legacy Ansible/bash implementation in `example/`.
+from configured local TLS applications, and serves the last completed scan as
+Prometheus and CSV output through one HTTP listener.
 
 ## Requirements
 
@@ -55,19 +54,16 @@ Helper-backed exporter:
 
 ## HTTP Endpoints
 
-Default ports:
-
-- Prometheus: `0.0.0.0:9104`
-- CSV: `0.0.0.0:9105`
+Default listener: `0.0.0.0:9104`.
 
 Endpoints:
 
-- `/metrics` returns Prometheus text format on the metrics port
-- `/csv` returns semicolon-separated CSV on the CSV port
-- `/config` returns the effective runtime config as YAML on both ports
-- `/health` returns `ok` on both ports
+- `/metrics` returns Prometheus text format
+- `/csv` returns semicolon-separated CSV
+- `/config` returns the effective runtime config as YAML
+- `/health` returns `ok`
 
-TLS for both HTTP listeners is enabled with one cert/key pair:
+TLS for the HTTP listener is enabled with one cert/key pair:
 
 ```yaml
 http_tls_enabled: true
@@ -75,7 +71,7 @@ http_tls_cert_file: "/etc/certs-scanner-exporter/http.crt"
 http_tls_key_file: "/etc/certs-scanner-exporter/http.key"
 ```
 
-After TLS is enabled both ports serve HTTPS. These limits protect the minimal
+After TLS is enabled all endpoints use HTTPS. These limits protect the minimal
 HTTP server from oversized or slow requests:
 
 ```yaml
@@ -152,14 +148,14 @@ Exporter scan health and counters are also exposed:
 Labels:
 
 ```text
-new_instance, nodename, new_env, new_is, new_job, filename, filepath,
+nodename, env, is, group, filename, filepath,
 issuer_CN, subject_CN, serial, san, key_usage, ext_key_usage, sig_alg,
 key_size, akid, skid, issuer_serial, is_ca, scan_time
 ```
 
 `sha256` is kept in CSV output only and is not exported as a Prometheus label.
-The `certs_scanner_*` exporter metrics use the common labels
-`new_instance`, `nodename`, `new_env`, `new_is`, `new_job`, and `scan_time`.
+The `certs_scanner_*` exporter metrics use the common labels `nodename`, `env`,
+`is`, `group`, and `scan_time`.
 The `certs_scanner_parse_errors_total` metric also has a `reason` label.
 
 CSV rows keep the same field order as `certs_scanner_table_headers` in
@@ -205,11 +201,10 @@ roots:
 
 certs_scanner_env: "prod"
 certs_scanner_is: "billing"
+certs_scanner_group: "platform"
 
-metrics_host: "0.0.0.0"
-metrics_port: 9104
-csv_host: "0.0.0.0"
-csv_port: 9105
+http_host: "0.0.0.0"
+http_port: 9104
 http_tls_enabled: false
 http_tls_cert_file: ""
 http_tls_key_file: ""
@@ -267,8 +262,8 @@ Useful overrides:
 python3 certs_scanner_exporter.py \
   --root /etc --root /opt \
   --exclude /etc/pki --exclude ca-bundle \
-  --env prod --new-is billing \
-  --metrics-port 9104 --csv-port 9105 \
+  --env prod --is billing --group platform \
+  --http-port 9104 \
   --scan-interval 86400
 ```
 

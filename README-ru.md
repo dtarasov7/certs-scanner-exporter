@@ -1,14 +1,13 @@
 # certs_scanner_exporter
 
-[![Версия 1.1.0](https://img.shields.io/badge/version-1.1.0-blue.svg)](CHANGELOG-ru.md)
+[![Версия 1.2.0](https://img.shields.io/badge/version-1.2.0-blue.svg)](CHANGELOG-ru.md)
 
 Асинхронный exporter на Python 3.8 для инвентаризации локальных X.509
 сертификатов.
 
 Exporter в фоне сканирует файлы сертификатов, получает сертификаты от
 настроенных локальных TLS-приложений и отдает последний завершенный результат
-на отдельных HTTP-портах для Prometheus и CSV. Имена метрик и labels совместимы
-с legacy-реализацией на Ansible/bash в каталоге `example/`.
+в форматах Prometheus и CSV через один HTTP listener.
 
 ## Требования
 
@@ -56,19 +55,16 @@ Exporter с helper:
 
 ## HTTP endpoints
 
-Порты по умолчанию:
-
-- Prometheus: `0.0.0.0:9104`
-- CSV: `0.0.0.0:9105`
+Listener по умолчанию: `0.0.0.0:9104`.
 
 Endpoints:
 
-- `/metrics` отдает Prometheus text format на metrics-порту
-- `/csv` отдает CSV с разделителем `;` на CSV-порту
-- `/config` отдает фактический runtime config в YAML на обоих портах
-- `/health` отдает `ok` на обоих портах
+- `/metrics` отдает Prometheus text format
+- `/csv` отдает CSV с разделителем `;`
+- `/config` отдает фактический runtime config в YAML
+- `/health` отдает `ok`
 
-TLS для обоих HTTP listener-ов включается одной парой cert/key:
+TLS для HTTP listener-а включается одной парой cert/key:
 
 ```yaml
 http_tls_enabled: true
@@ -76,7 +72,7 @@ http_tls_cert_file: "/etc/certs-scanner-exporter/http.crt"
 http_tls_key_file: "/etc/certs-scanner-exporter/http.key"
 ```
 
-После включения TLS оба порта работают как HTTPS. Для защиты от слишком
+После включения TLS все endpoints работают по HTTPS. Для защиты от слишком
 крупных или медленных запросов есть лимиты:
 
 ```yaml
@@ -151,14 +147,14 @@ Exporter отдает те же имена метрик, что legacy-шабл�
 Labels:
 
 ```text
-new_instance, nodename, new_env, new_is, new_job, filename, filepath,
+nodename, env, is, group, filename, filepath,
 issuer_CN, subject_CN, serial, san, key_usage, ext_key_usage, sig_alg,
 key_size, akid, skid, issuer_serial, is_ca, scan_time
 ```
 
 `sha256` остается только в CSV и не экспортируется как Prometheus label.
-Метрики exporter `certs_scanner_*` используют общие labels `new_instance`,
-`nodename`, `new_env`, `new_is`, `new_job` и `scan_time`.
+Метрики exporter `certs_scanner_*` используют общие labels `nodename`, `env`,
+`is`, `group` и `scan_time`.
 У `certs_scanner_parse_errors_total` дополнительно есть label `reason`.
 
 CSV-строки сохраняют порядок полей из `certs_scanner_table_headers` в
@@ -204,11 +200,10 @@ roots:
 
 certs_scanner_env: "prod"
 certs_scanner_is: "billing"
+certs_scanner_group: "platform"
 
-metrics_host: "0.0.0.0"
-metrics_port: 9104
-csv_host: "0.0.0.0"
-csv_port: 9105
+http_host: "0.0.0.0"
+http_port: 9104
 http_tls_enabled: false
 http_tls_cert_file: ""
 http_tls_key_file: ""
@@ -266,8 +261,8 @@ kubernetes_key_extensions:
 python3 certs_scanner_exporter.py \
   --root /etc --root /opt \
   --exclude /etc/pki --exclude ca-bundle \
-  --env prod --new-is billing \
-  --metrics-port 9104 --csv-port 9105 \
+  --env prod --is billing --group platform \
+  --http-port 9104 \
   --scan-interval 86400
 ```
 

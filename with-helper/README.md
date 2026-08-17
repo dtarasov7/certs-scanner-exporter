@@ -14,13 +14,16 @@ The directory is self-contained and does not import `../certs_scanner_exporter.p
 
 PlantUML diagram for this variant: `diagram/helper-architecture-ru.puml`.
 
-TLS and HTTP limits for `/metrics` and `/csv` use the same settings as the main
-exporter: `http_tls_enabled`, `http_tls_cert_file`, `http_tls_key_file`,
-`http_max_request_line`, `http_max_headers_size`, and
+`/metrics`, `/csv`, `/health`, and `/config` share the listener configured by
+`http_host` and `http_port` (`0.0.0.0:9104` by default). TLS and HTTP limits use
+the same settings as the main exporter: `http_tls_enabled`,
+`http_tls_cert_file`, `http_tls_key_file`, `http_max_request_line`,
+`http_max_headers_size`, and
 `http_max_concurrent_clients`.
 
 Certificate parsing, including DER and PKCS#7/CMS files, and the
-`certs_scanner_*` scan metrics match the main exporter.
+`certs_scanner_*` scan metrics match the main exporter. Prometheus metrics use
+the `nodename`, `env`, `is`, and `group` common labels.
 
 Example sudoers rule:
 

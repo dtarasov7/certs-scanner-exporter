@@ -1,0 +1,100 @@
+---
+certs_scanner_remote: false
+
+certs_scanner_group: "certs_scanner"
+certs_scanner_user: "sys_certs_scanner"
+certs_scanner_remote_script_file: 'certs_scanner.sh'
+certs_scanner_local_script_file: 'certs_scanner.sh'
+
+certs_scanner_remote_script_dir: "/home/{{ certs_scanner_user }}"
+certs_scanner_local_script_dir: "/root/tmp"
+
+certs_scanner_textfile_collector_path: "/srv/node_exporter/textfile_collector"
+certs_scanner_textfile_collector_file: "certs_scanner.prom"
+certs_scanner_csv_file: "certs_scanner.csv"
+
+certs_scanner_node_exporter_user: "sys_node_exporter"
+certs_scanner_node_exporter_group: "node_exporter"
+
+certs_scanner_env: "nd"
+certs_scanner_is: "nd"
+
+certs_scanner_delete_script: false
+
+certs_scanner_output_dir: "."
+certs_scanner_excel_csv: false
+certs_scanner_generate_xlsx: false
+certs_scanner_metrics: true
+certs_scanner_output: false
+
+certs_scanner_cert_extentions:
+  - "cer"
+  - "crt"
+#  - "pem"
+
+certs_scanner_exclude_certs:
+  - "cacert"
+  - "ca.crt"
+  - "ca-bundle"
+  - "docker"
+  - "ca-certificates"
+  - "CA_Promsvyazbank_PJSC"
+  - "kaspersky"
+  - "ca-trust"
+#  - "root"
+  - "rootCA"
+  - "root_ad"
+#  - "root_bundle"
+  - "root_new"
+  - "/etc/cups"
+  - "python"
+  - "golang/src"
+  - "golang-"
+  - "gocode/src"
+  - "/home/"
+  - "cprocsp/tmp"
+  - ".der."
+  - "LoadTesting"
+  - "JMeter"
+  - "php7-devel"
+  - "/opt/DBOCORP/build"
+  - "/opt/sitepsb_bckp"
+  - "/opt/sitepsb/bckp"
+  - "/etc/pki"
+  - "/etc/ssl"
+  - "/usr/share/doc"
+  - "containerd"
+  - "kubelet/pods"
+
+certs_scanner_apps:
+  - name: zookeeper
+    port: 2182
+  - name: kafka
+    port: 9092
+  - name: opensearch
+    port: 9200
+
+certs_scanner_table_headers:
+  - "Host"
+  - "Env"
+  - "InfomSys"
+  - "Group"
+  - "Filename"
+  - "Filepath"
+  - "Issuer_CN"
+  - "Subject_CN"
+  - "Serial"
+  - "SAN"
+  - "Key_usage"
+  - "Ext_key_usage"
+  - "Expired"
+  - "SignAlgoritm"
+  - "KeySize"
+  - "SHA256"
+  - "AKID"
+  - "SKID"
+  - "IssuerSerial"
+  - "IsCA"
+  - "Not_before"
+  - "Not_after"
+  - "Scan_time"

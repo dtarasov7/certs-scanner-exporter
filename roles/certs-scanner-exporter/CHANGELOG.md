@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 - 2026-07-22
+
+- All exporter endpoints now use one HTTP listener.
+- Added the `certs_scanner_exporter_metrics_group` variable for the `group`
+  Prometheus label and CSV column.
+- Updated the installed exporter to version 1.2.0.
+
 ## 1.1.0 - 2026-06-29
 
 - Updated the installed exporter to version 1.1.0.

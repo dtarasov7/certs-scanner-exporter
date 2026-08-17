@@ -122,9 +122,10 @@ class CertificateScannerTest(unittest.TestCase):
             hostname="test-host",
             environment="test-env",
             info_system="test-is",
+            group="test-group",
         )
 
-    def test_scan_renders_prometheus_with_legacy_labels(self):
+    def test_scan_renders_prometheus_with_current_labels(self):
         snapshot = self.make_scanner().scan_once()
 
         self.assertEqual(snapshot.records_count, 7)
@@ -134,11 +135,15 @@ class CertificateScannerTest(unittest.TestCase):
         self.assertIn("certs_scanner_files_skipped_total{", snapshot.metrics)
         self.assertIn("certs_scanner_parse_errors_total{", snapshot.metrics)
         self.assertIn("x509_cert_expired{", snapshot.metrics)
-        self.assertIn('new_instance="test-host"', snapshot.metrics)
         self.assertIn('nodename="test-host"', snapshot.metrics)
-        self.assertIn('new_env="test-env"', snapshot.metrics)
-        self.assertIn('new_is="test-is"', snapshot.metrics)
-        self.assertIn('new_job="certs_scanner"', snapshot.metrics)
+        self.assertIn('env="test-env"', snapshot.metrics)
+        self.assertIn('is="test-is"', snapshot.metrics)
+        self.assertIn('group="test-group"', snapshot.metrics)
+        self.assertIn(
+            'certs_scanner_scan_success{nodename="test-host",env="test-env",'
+            'is="test-is",group="test-group",scan_time="',
+            snapshot.metrics,
+        )
         self.assertIn('filename="sample.crt"', snapshot.metrics)
         self.assertIn('issuer_CN="example.test"', snapshot.metrics)
         self.assertIn('subject_CN="example.test"', snapshot.metrics)
@@ -159,17 +164,18 @@ class CertificateScannerTest(unittest.TestCase):
         rows = list(csv.reader(snapshot.csv_text.splitlines(), delimiter=";"))
 
         self.assertEqual(len(rows), 7)
-        self.assertEqual(len(rows[0]), 22)
+        self.assertEqual(len(rows[0]), 23)
         self.assertEqual(rows[0][0], "test-host")
         self.assertEqual(rows[0][1], "test-env")
         self.assertEqual(rows[0][2], "test-is")
-        self.assertIn(rows[0][3], ("sample.crt", "bundle.pem"))
-        self.assertEqual(rows[0][5], "example.test")
+        self.assertEqual(rows[0][3], "test-group")
+        self.assertIn(rows[0][4], ("sample.crt", "bundle.pem"))
         self.assertEqual(rows[0][6], "example.test")
-        self.assertEqual(rows[0][11], "0 ")
-        self.assertTrue(rows[0][12])
-        self.assertEqual(rows[0][13], "2048")
-        self.assertTrue(rows[0][14])
+        self.assertEqual(rows[0][7], "example.test")
+        self.assertEqual(rows[0][12], "0 ")
+        self.assertTrue(rows[0][13])
+        self.assertEqual(rows[0][14], "2048")
+        self.assertTrue(rows[0][15])
 
     def test_der_file_is_parsed(self):
         scanner = exporter.CertificateScanner(
@@ -305,7 +311,7 @@ class CertificateScannerTest(unittest.TestCase):
 
 class ArgumentParsingTest(unittest.TestCase):
     def test_version_constants(self):
-        self.assertEqual(exporter.__VERSION__, "1.1.0")
+        self.assertEqual(exporter.__VERSION__, "1.2.0")
         self.assertEqual(exporter.__AUTHOR__, "Tarasov Dmitry")
 
     def test_version_argument_prints_version(self):
@@ -316,7 +322,7 @@ class ArgumentParsingTest(unittest.TestCase):
                 exporter.parse_args(["--version"])
 
         self.assertEqual(cm.exception.code, 0)
-        self.assertIn("1.1.0", output.getvalue())
+        self.assertIn("1.2.0", output.getvalue())
 
     def test_explicit_root_replaces_default_root(self):
         args = exporter.parse_args(["--root", "example"])
@@ -341,7 +347,8 @@ class ArgumentParsingTest(unittest.TestCase):
                         "certs_scanner_apps:",
                         '  - name: "api"',
                         "    port: 9443",
-                        "metrics_port: 19104",
+                        "http_port: 19104",
+                        'certs_scanner_group: "platform"',
                         "http_tls_enabled: true",
                         'http_tls_cert_file: "/etc/certs/tls.crt"',
                         'http_tls_key_file: "/etc/certs/tls.key"',
@@ -358,7 +365,8 @@ class ArgumentParsingTest(unittest.TestCase):
 
         self.assertEqual(args.root, ["/tmp/certs"])
         self.assertEqual(args.exclude, ["cacert", "/etc/pki"])
-        self.assertEqual(args.metrics_port, 19104)
+        self.assertEqual(args.http_port, 19104)
+        self.assertEqual(args.group, "platform")
         self.assertEqual(args.apps, (exporter.AppTarget(name="api", port=9443),))
         self.assertTrue(args.http_tls_enabled)
         self.assertEqual(args.http_tls_cert_file, "/etc/certs/tls.crt")
@@ -397,13 +405,13 @@ class ArgumentParsingTest(unittest.TestCase):
 
 
 class HttpHandlerTest(unittest.TestCase):
-    def run_request(self, server, output_kind, request):
+    def run_request(self, server, request):
         async def do_request():
             reader = asyncio.StreamReader()
             reader.feed_data(request)
             reader.feed_eof()
             writer = FakeWriter()
-            await server.handle_http(reader, writer, output_kind)
+            await server.handle_http(reader, writer)
             return writer
 
         return asyncio.run(do_request())
@@ -419,10 +427,8 @@ class HttpHandlerTest(unittest.TestCase):
         )
         server = exporter.ExporterServer(
             scanner=scanner,
-            metrics_host="127.0.0.1",
-            metrics_port=0,
-            csv_host="127.0.0.1",
-            csv_port=0,
+            http_host="127.0.0.1",
+            http_port=0,
             scan_interval=300,
             config_text="roots:\n  - \".\"\n",
         )
@@ -434,7 +440,6 @@ class HttpHandlerTest(unittest.TestCase):
         )
         writer = self.run_request(
             server,
-            "metrics",
             b"GET /metrics HTTP/1.1\r\nHost: localhost\r\n\r\n",
         )
         response = writer.data.decode("utf-8")
@@ -443,6 +448,39 @@ class HttpHandlerTest(unittest.TestCase):
         self.assertIn("HTTP/1.1 200 OK", response)
         self.assertIn("text/plain; version=0.0.4; charset=utf-8", response)
         self.assertTrue(response.endswith("x509_cert_expired{} 0\n"))
+
+    def test_csv_handler_returns_snapshot_on_same_listener(self):
+        scanner = exporter.CertificateScanner(
+            roots=["."],
+            extensions=["crt"],
+            excludes=[],
+            hostname="test-host",
+            environment="test-env",
+            info_system="test-is",
+        )
+        server = exporter.ExporterServer(
+            scanner=scanner,
+            http_host="127.0.0.1",
+            http_port=0,
+            scan_interval=300,
+            config_text="",
+        )
+        server.snapshot = exporter.Snapshot(
+            metrics="x509_cert_expired{} 0\n",
+            csv_text='"test-host"\n',
+            records_count=1,
+            scanned_at=123,
+        )
+
+        writer = self.run_request(
+            server,
+            b"GET /csv HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        )
+        response = writer.data.decode("utf-8")
+
+        self.assertIn("HTTP/1.1 200 OK", response)
+        self.assertIn("text/csv; charset=utf-8", response)
+        self.assertTrue(response.endswith('"test-host"\n'))
 
     def test_config_handler_returns_effective_config(self):
         scanner = exporter.CertificateScanner(
@@ -455,16 +493,13 @@ class HttpHandlerTest(unittest.TestCase):
         )
         server = exporter.ExporterServer(
             scanner=scanner,
-            metrics_host="127.0.0.1",
-            metrics_port=0,
-            csv_host="127.0.0.1",
-            csv_port=0,
+            http_host="127.0.0.1",
+            http_port=0,
             scan_interval=300,
             config_text='roots:\n  - "."\n',
         )
         writer = self.run_request(
             server,
-            "metrics",
             b"GET /config HTTP/1.1\r\nHost: localhost\r\n\r\n",
         )
         response = writer.data.decode("utf-8")
@@ -484,10 +519,8 @@ class HttpHandlerTest(unittest.TestCase):
         )
         server = exporter.ExporterServer(
             scanner=scanner,
-            metrics_host="127.0.0.1",
-            metrics_port=0,
-            csv_host="127.0.0.1",
-            csv_port=0,
+            http_host="127.0.0.1",
+            http_port=0,
             scan_interval=300,
             config_text="",
             http_max_request_line=16,
@@ -495,7 +528,6 @@ class HttpHandlerTest(unittest.TestCase):
 
         writer = self.run_request(
             server,
-            "metrics",
             b"GET /this/path/is/too/long HTTP/1.1\r\nHost: localhost\r\n\r\n",
         )
         response = writer.data.decode("utf-8")
@@ -513,10 +545,8 @@ class HttpHandlerTest(unittest.TestCase):
         )
         server = exporter.ExporterServer(
             scanner=scanner,
-            metrics_host="127.0.0.1",
-            metrics_port=0,
-            csv_host="127.0.0.1",
-            csv_port=0,
+            http_host="127.0.0.1",
+            http_port=0,
             scan_interval=300,
             config_text="",
             http_max_headers_size=24,
@@ -524,7 +554,6 @@ class HttpHandlerTest(unittest.TestCase):
 
         writer = self.run_request(
             server,
-            "metrics",
             b"GET /metrics HTTP/1.1\r\nHost: localhost\r\nX-Test: too-large\r\n\r\n",
         )
         response = writer.data.decode("utf-8")

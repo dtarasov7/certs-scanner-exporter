@@ -10,25 +10,22 @@ certs_scanner_env: "nd"
 # Используется для обозначения информационной системы или приложения.
 certs_scanner_is: "nd"
 
-# IP-адрес, на котором exporter слушает HTTP endpoint с Prometheus-метриками.
-metrics_host: "0.0.0.0"
+# Значение метки group в Prometheus-метриках и столбца Group в CSV.
+certs_scanner_group: "nd"
 
-# TCP-порт HTTP endpoint с Prometheus-метриками.
-metrics_port: 9104
+# IP-адрес единого HTTP listener-а для всех endpoint-ов exporter.
+http_host: "0.0.0.0"
 
-# IP-адрес, на котором exporter слушает HTTP endpoint с CSV-выгрузкой.
-csv_host: "0.0.0.0"
+# TCP-порт единого HTTP listener-а (/metrics, /csv, /health, /config).
+http_port: 9104
 
-# TCP-порт HTTP endpoint с CSV-выгрузкой.
-csv_port: 9105
-
-# Включает HTTPS для обоих listener-ов: metrics и CSV.
+# Включает HTTPS для HTTP listener-а.
 http_tls_enabled: false
 
-# Файл с цепочкой сертификатов для HTTPS listener-ов.
+# Файл с цепочкой сертификатов для HTTPS listener-а.
 http_tls_cert_file: ""
 
-# Файл с приватным ключом для HTTPS listener-ов.
+# Файл с приватным ключом для HTTPS listener-а.
 http_tls_key_file: ""
 
 # Максимальный размер HTTP request line в байтах.

@@ -1,6 +1,6 @@
 # Роль certs-scanner-exporter
 
-Версия: 1.1.0
+Версия: 1.2.0
 
 Роль устанавливает `certs_scanner_exporter` на целевой сервер как systemd-сервис.
 Поддерживаются два режима:
@@ -19,7 +19,7 @@
 
 | Переменная | Значение по умолчанию | Описание |
 | --- | --- | --- |
-| `certs_scanner_exporter_role_version` | `1.1.0` | Версия роли. |
+| `certs_scanner_exporter_role_version` | `1.2.0` | Версия роли. |
 | `certs_scanner_exporter_mode` | `standalone` | Режим работы: `standalone` или `helper`. |
 | `certs_scanner_exporter_source_dir` | `{{ role_path }}/../..` | Каталог с единственным экземпляром standalone exporter source на control node. |
 | `certs_scanner_exporter_helper_source_dir` | `{{ certs_scanner_exporter_source_dir }}/with-helper` | Каталог с единственным экземпляром helper-mode source на control node. |
@@ -30,12 +30,11 @@
 | `certs_scanner_exporter_user` | `sys_certs_scanner` | Пользователь для helper-режима. |
 | `certs_scanner_exporter_group` | `sys_certs_scanner` | Группа для helper-режима. |
 | `certs_scanner_exporter_roots` | `["/"]` | Корни файлового сканирования. |
-| `certs_scanner_exporter_env` | `nd` | Значение label `new_env` и CSV поля Env. |
-| `certs_scanner_exporter_is` | `nd` | Значение label `new_is` и CSV поля InfomSys. |
-| `certs_scanner_exporter_metrics_host` | `0.0.0.0` | Адрес listener `/metrics`. |
-| `certs_scanner_exporter_metrics_port` | `9104` | Порт listener `/metrics`. |
-| `certs_scanner_exporter_csv_host` | `0.0.0.0` | Адрес listener `/csv`. |
-| `certs_scanner_exporter_csv_port` | `9105` | Порт listener `/csv`. |
+| `certs_scanner_exporter_env` | `nd` | Значение label `env` и CSV поля Env. |
+| `certs_scanner_exporter_is` | `nd` | Значение label `is` и CSV поля InfomSys. |
+| `certs_scanner_exporter_metrics_group` | `nd` | Значение label `group` и CSV поля Group. |
+| `certs_scanner_exporter_http_host` | `0.0.0.0` | Адрес общего HTTP listener-а. |
+| `certs_scanner_exporter_http_port` | `9104` | Общий порт listener-а для `/metrics`, `/csv`, `/health` и `/config`. |
 | `certs_scanner_exporter_http_tls_enabled` | `false` | Включить HTTPS для `/metrics` и `/csv`. |
 | `certs_scanner_exporter_http_tls_cert_file` | `""` | Путь к TLS certificate chain. |
 | `certs_scanner_exporter_http_tls_key_file` | `""` | Путь к TLS private key. |
@@ -89,6 +88,7 @@ all:
       certs_scanner_exporter_mode: "standalone"
       certs_scanner_exporter_env: "prod"
       certs_scanner_exporter_is: "billing"
+      certs_scanner_exporter_metrics_group: "platform"
       certs_scanner_exporter_roots:
         - "/etc"
         - "/opt"

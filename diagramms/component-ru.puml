@@ -8,8 +8,7 @@ actor "CSV клиент" as CsvClient
 actor "Оператор" as Operator
 
 component "ExporterServer" as Server {
-  component "Metrics HTTP/HTTPS listener\n:9104" as MetricsListener
-  component "CSV HTTP/HTTPS listener\n:9105" as CsvListener
+  component "HTTP/HTTPS listener\n:9104" as HttpListener
   component "Цикл сканирования" as ScanLoop
   database "Последний Snapshot" as Snapshot
 }
@@ -53,10 +52,8 @@ K8sScanner --> OpenSSL : x509
 Scanner --> Renderer
 Renderer --> Snapshot : Prometheus + CSV\nметрики сертификатов + scan metrics
 
-Prometheus --> MetricsListener : GET /metrics
-CsvClient --> CsvListener : GET /csv
-Operator --> MetricsListener : GET /config
-Operator --> CsvListener : GET /config
-MetricsListener --> Snapshot
-CsvListener --> Snapshot
+Prometheus --> HttpListener : GET /metrics
+CsvClient --> HttpListener : GET /csv
+Operator --> HttpListener : GET /config
+HttpListener --> Snapshot
 @enduml
